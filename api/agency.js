@@ -18,7 +18,7 @@
 //
 // Nothing here sends to a prospect except op=send, and that is a deliberate tap on the Team page.
 
-import { requireAdminAuth } from '../lib/auth.js';
+import { requireOwnerOrAdmin } from '../lib/accounts.js';
 import { getBusiness, saveProfile, saveNotes, runTeamDiscussion } from '../lib/business-profile.js';
 import { PROVIDER_IDS } from '../lib/providers.js';
 import { BRANDS, DEFAULT_BRAND, normalizeBrandId, isBrandId } from '../lib/brands.js';
@@ -31,6 +31,7 @@ import { loadConfig, updateSocialAccounts } from '../lib/config.js';
 import { getAutopostState } from '../lib/autopost.js';
 import { sendEmail } from '../lib/email.js';
 import { reconnectPage } from '../lib/meta-token.js';
+import { toolsStatus } from '../lib/job-tools.js';
 
 const PAGE = `<!DOCTYPE html>
 <html lang="en">
@@ -49,6 +50,7 @@ const PAGE = `<!DOCTYPE html>
   <h1>Team</h1>
   <div class="admin-topbar-actions">
     <a class="text-btn" href="/">Chat →</a>
+    <a class="text-btn" href="/login">Account →</a>
     <a class="text-btn" href="/admin">Admin →</a>
   </div>
 </header>
@@ -111,7 +113,7 @@ export default async function handler(req, res) {
   if (op === 'lead') return handleLeadIntake(req, res);
   if (op === 'check') return handleSiteCheck(req, res);
 
-  if (!requireAdminAuth(req, res)) return;
+  if (!(await requireOwnerOrAdmin(req, res))) return;
   res.setHeader('Cache-Control', 'no-store');
   const id = typeof req.query?.id === 'string' ? req.query.id : '';
   const brand = normalizeBrandId(typeof req.query?.brand === 'string' ? req.query.brand : '');
@@ -124,12 +126,13 @@ export default async function handler(req, res) {
     }
 
     if (op === 'overview' && req.method === 'GET') {
-      const [business, list, summary, control, usage, activity, account] = await Promise.all([
-        getBusiness(brand), leads.list(), leads.summary(), agency.getControl(), agency.usage(), teamActivity(), emailAccount().catch(() => null),
+      const [business, list, summary, control, usage, activity, account, automation] = await Promise.all([
+        getBusiness(brand), leads.list(), leads.summary(), agency.getControl(), agency.usage(), teamActivity(), emailAccount().catch(() => null), agency.getAutomation().catch(() => ({})),
       ]);
       return res.status(200).json({
         kv: KV_ENABLED,
-        brands: BRANDS, brand, business, leads: list, summary, control, usage, limits: limits(), activity,
+        tools: toolsStatus(),
+        brands: BRANDS, brand, business, leads: list, summary, control, usage, limits: limits(), activity, automation,
         emailReady: !!account,
         notifyReady: !!(process.env.LEAD_NOTIFY_EMAIL || '').trim(),
       });
@@ -155,6 +158,13 @@ export default async function handler(req, res) {
     if (op === 'control' && req.method === 'PUT') {
       await agency.setPaused(body.paused === true, body.reason);
       return res.status(200).json(await agency.getControl());
+    }
+    if (op === 'automation' && req.method === 'PUT') {
+      const targetBrand = String(body.brandId || '');
+      if (!isBrandId(targetBrand)) return res.status(400).json({ error: 'Unknown brand.' });
+      const every = ['off', 'daily', 'weekly'].includes(body.every) ? body.every : null;
+      if (!every) return res.status(400).json({ error: 'every must be off, daily or weekly.' });
+      return res.status(200).json({ automation: await agency.setAutomation(targetBrand, every) });
     }
 
     if (op === 'accounts' && req.method === 'GET') {

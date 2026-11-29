@@ -293,6 +293,18 @@ function jobCard(task) {
     if (!confirm('Delete this job? Its past write-ups stay in your documents.')) return;
     act(delBtn, err, () => saveTasks(allTasks.filter((t) => t.id !== task.id)));
   });
+  // Per-job automation: 'manual' = only when you press Run; anything else runs
+  // by itself on the hourly cron check. The kill switch and daily caps still apply.
+  const autoSel = el('select', { 'aria-label': 'Run this job automatically', title: 'Run this job on a schedule' },
+    ...[['manual', 'Auto: off — only when I press Run'], ['daily', 'Auto: every day'], ['weekly', 'Auto: every week'], ['hourly', 'Auto: every hour']].map(([v, t]) => el('option', { value: v, text: t })));
+  autoSel.value = task.schedule || 'manual';
+  autoSel.addEventListener('change', async () => {
+    autoSel.disabled = true; err.textContent = '';
+    try {
+      await saveTasks(allTasks.map((t) => (t.id === task.id ? { ...t, schedule: autoSel.value } : t)));
+      await load();
+    } catch (e2) { err.textContent = e2.message || String(e2); autoSel.disabled = false; }
+  });
 
   const lr = task.lastResult;
   return el('div', { class: 'lead' },
@@ -301,6 +313,7 @@ function jobCard(task) {
       el('span', { class: `pill ${paused ? 'new' : 'sent'}`, text: task.pausedReason ? 'paused — needs a look' : paused ? 'paused' : 'ready' })),
     el('div', { class: 'lead-meta', text: [
       task.lastRunAt ? `last run ${when(task.lastRunAt)}` : 'never run',
+      task.schedule && task.schedule !== 'manual' ? `runs ${task.schedule} automatically` : null,
       task.failCount ? `${task.failCount} failure${task.failCount === 1 ? '' : 's'} in a row` : '',
     ].filter(Boolean).join(' · ') }),
     el('div', { class: 'lead-msg', text: task.objective }),
@@ -308,15 +321,17 @@ function jobCard(task) {
     task.pausedReason ? el('div', { class: 'err', text: task.pausedReason }) : null,
     lr ? el('details', {}, el('summary', { text: `Last write-up — ${when(lr.at)}` }),
       el('div', { class: 'lead-msg', text: lr.summary || '(no summary)' }),
+      lr.prUrl ? el('div', { class: 'row' }, el('a', { href: lr.prUrl, target: '_blank', rel: 'noopener', class: 'text-btn primary', text: 'Review the pull request →' })) : null,
       (lr.toolsUsed || []).length ? el('div', { class: 'lead-meta', text: lr.toolsUsed.join(' · ') }) : null) : null,
-    el('div', { class: 'row' }, runBtn, pauseBtn, delBtn),
+    el('div', { class: 'row' }, runBtn, pauseBtn, delBtn, autoSel),
     ok, err);
 }
 
 /** Give the team a job: one instruction, optionally split per person, run on demand. */
 function jobsSection() {
   const err = el('div', { class: 'err' });
-  const jobs = allTasks.filter((t) => t.schedule === 'manual');
+  // Automated jobs stay listed too — the Auto dropdown on each card sets the schedule.
+  const jobs = allTasks;
   const brief = el('textarea', { rows: '3', placeholder: 'e.g. Plan this week’s posts for Swear Jar · Audit semantiq.com for SEO problems · Check our site’s security headers and tell me what to fix' });
 
   // Optional: give specific people specific parts. Blank boxes = the team splits it up itself.
@@ -350,14 +365,59 @@ function jobsSection() {
     });
   }, 'text-btn primary');
 
+  const toolStatus = data.tools
+    ? [['GitHub', data.tools.github, 'reads repos, opens pull requests'], ['Vercel', data.tools.vercel, 'deploy status + logs'], ['Stripe', data.tools.stripe, 'real sales'], ['Search Console', data.tools.searchConsole, 'real rankings']]
+    : [];
+  const toolsLine = toolStatus.length
+    ? el('p', { class: 'admin-hint', text: 'Tools: ' + toolStatus.map(([n, on, what]) => `${on ? '✅' : '➖'} ${n}${on ? '' : ' (not connected)'}`).join(' · ') + (toolStatus.some(([, on]) => !on) ? ' — add the key in Vercel → Settings → Environment Variables to connect one.' : '') })
+    : null;
+
   return el('section', { class: 'admin-section' },
     el('h2', { text: 'Give the team a job' }),
-    el('p', { class: 'admin-hint', text: 'One instruction, the whole team. They do live research, do the work, and save a write-up you can read below. If a step needs a tool that isn’t connected, they say MISSING TOOL instead of pretending it worked. Email and social stay draft-and-approve — a job never sends or posts anything.' }),
+    el('p', { class: 'admin-hint', text: 'One instruction, the whole team. They do live research, do the work, and save a write-up you can read below. Name a repo as owner/name and the dev can open a pull request with real changes — you merge it. If a step needs a tool that isn’t connected, they say MISSING TOOL instead of pretending it worked. Email and social stay draft-and-approve — a job never sends or posts anything. Set a job’s Auto dropdown to every day, week or hour and it runs by itself on that schedule — “Pause everything automatic” below stops all of them.' }),
+    toolsLine,
     el('div', { class: 'field' }, brief),
     assignDetails,
     el('div', { class: 'row' }, go),
     err,
     jobs.length ? jobs.map(jobCard) : el('p', { class: 'admin-hint', text: 'No jobs yet. Your first one is one sentence away.' }));
+}
+
+/** Automation: one switch per brand. ON = the team runs that brand on a schedule with nobody watching. */
+function automationSection() {
+  const auto = data.automation || {};
+  const rows = (data.brands || []).map((b) => {
+    const st = auto[b.id] || {};
+    const every = ['off', 'daily', 'weekly'].includes(st.every) ? st.every : 'off';
+    const isOn = every !== 'off';
+    const e = el('div', { class: 'err' });
+    const sel = el('select', { 'aria-label': `${b.name} automation schedule` }, ...[['off', 'Off — manual only'], ['daily', 'Every day'], ['weekly', 'Once a week']].map(([v, t]) => el('option', { value: v, text: t })));
+    sel.value = every;
+    const toggle = btn(isOn ? '● Automated — tap to turn off' : '○ Off — tap to automate',
+      () => act(toggle, e, () => api('automation', { method: 'PUT', body: { brandId: b.id, every: isOn ? 'off' : (sel.value !== 'off' ? sel.value : 'daily') } })),
+      isOn ? 'text-btn primary' : 'text-btn');
+    const saveB = btn('Save schedule', () => act(saveB, e, () => api('automation', { method: 'PUT', body: { brandId: b.id, every: sel.value } })));
+    const lr = st.lastResult;
+    return el('div', { class: 'lead' },
+      el('div', { class: 'lead-head' },
+        el('strong', { text: b.name }),
+        el('span', { class: `pill ${isOn ? 'sent' : 'new'}`, text: isOn ? `automated ${every}` : 'manual' })),
+      el('div', { class: 'lead-meta', text: [
+        st.lastRunAt ? `last run ${when(st.lastRunAt)}` : isOn ? 'has not run yet — it goes on the next hourly check' : '',
+        st.failCount ? `${st.failCount} failure${st.failCount === 1 ? '' : 's'} in a row` : '',
+      ].filter(Boolean).join(' · ') }),
+      st.lastError ? el('div', { class: 'err', text: `Last error: ${st.lastError}` }) : null,
+      lr ? el('details', {}, el('summary', { text: `Last write-up — ${when(lr.at)}` }),
+        el('div', { class: 'lead-msg', text: lr.summary || '(no summary)' }),
+        lr.prUrl ? el('div', { class: 'row' }, el('a', { href: lr.prUrl, target: '_blank', rel: 'noopener', class: 'text-btn primary', text: 'Review the pull request →' })) : null,
+        (lr.toolsUsed || []).length ? el('div', { class: 'lead-meta', text: lr.toolsUsed.join(' · ') }) : null) : null,
+      el('div', { class: 'row' }, toggle, sel, saveB),
+      e);
+  });
+  return el('section', { class: 'admin-section' },
+    el('h2', { text: 'Automation' }),
+    el('p', { class: 'admin-hint', text: 'One switch per brand. ON = the team works that brand on the schedule with nobody watching: checks leads and numbers, writes drafts, and saves a write-up you can read here. Automation never sends emails, never posts, and never changes code without a pull request you merge — drafts still wait for your tap. “Pause everything automatic” above stops all of it, and a brand that fails 5 times in a row switches itself off.' }),
+    rows);
 }
 
 const HANDOFF_KEY = 'chat_to_team_v1';
@@ -396,6 +456,7 @@ function render() {
     !data.emailReady ? el('div', { class: 'banner', text: 'Replies cannot be sent yet: add an email account (Resend key + from-address) in Admin → Social accounts. Drafts still work.' }) : null,
     !data.notifyReady ? el('div', { class: 'banner', text: 'You will not be emailed when a lead arrives. Set LEAD_NOTIFY_EMAIL in Vercel to get a message (this page is the source of truth either way).' }) : null,
     jobsSection(),
+    automationSection(),
     el('section', { class: 'admin-section' },
       el('h2', { text: 'Money loop' }),
       el('div', { class: 'tiles' },
