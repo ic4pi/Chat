@@ -110,6 +110,10 @@
     {
       "source": "/api/hub/sweep",
       "destination": "/api/hub/[route]?route=sweep"
+    },
+    {
+      "source": "/api/teams",
+      "destination": "/api/hub/[route]?route=teams"
     }
   ],
   "headers": [

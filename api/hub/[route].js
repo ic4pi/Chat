@@ -7,6 +7,7 @@
  *   /api/hub/media
  *   /api/hub/state?action=nudges|topics|inbox|dismiss|register|append|turn
  *   /api/hub/sweep          (cron, every 3 days)
+ *   /api/teams              (rewritten to route=teams: each account's own teams)
  *
  * These were six separate files. Each serverless file counts against the
  * deployment's function cap, and six functions for one feature is not a good
@@ -24,6 +25,7 @@ import {
   gatherIncoming,
   memoryContext,
   resolveOwner,
+  peekOwner,
   SUPABASE_PROJECT_REF,
   SUPABASE_KEY_REF,
   SUPABASE_KEY_MISMATCH,
@@ -39,6 +41,11 @@ import {
   decodeDataUrl,
 } from '../../lib/hub.js';
 import { makeClawRoute } from '../../lib/claw-api.js';
+import { loadConfig } from '../../lib/config.js';
+import { getCatalog } from '../../lib/catalog.js';
+import { requestContext } from '../../lib/access.js';
+import { makeTeams } from '../../lib/teams.js';
+import { makeTeamsRoute } from '../../lib/teams-route.js';
 
 /**
  * POST /api/hub/initiate?action=workspace|group|media
@@ -1816,6 +1823,11 @@ async function raiseGroupSuggestions(ownerId, topicIds) {
 
 const ROUTES = {
   claw: makeClawRoute({ db, resolveOwner, fail, requireHub, rateLimit }),
+  // Each account's own teams (/api/teams is rewritten here: one function, see vercel.json). lib/teams-route.js lists the ops.
+  teams: (() => {
+    const route = makeTeamsRoute({ teams: makeTeams({ db }), requestContext, loadConfig, getCatalog, peekOwner, resolveOwner });
+    return async (req, res) => { if (requireHub(res)) return route(req, res); };
+  })(),
   initiate: handle_initiate,
   moderate: handle_moderate,
   document: handle_document,
@@ -1833,6 +1845,7 @@ const ROUTE_RATE_LIMITS = {
   // The helper polls every few seconds and the Code Space checks status: generous, and
   // the sensitive actions (pairing, job creation) carry their own tighter limits.
   claw: { limit: 1200, windowSeconds: 300 },
+  teams: { limit: 300, windowSeconds: 300 },
   initiate: { limit: 20, windowSeconds: 300 },
   moderate: { limit: 30, windowSeconds: 300 },
   document: { limit: 20, windowSeconds: 300 },

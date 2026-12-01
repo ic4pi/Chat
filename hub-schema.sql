@@ -499,3 +499,20 @@ create table if not exists claw_workflows (
 );
 create unique index if not exists claw_workflows_owner_name_idx on claw_workflows(owner_id, lower(name));
 alter table claw_workflows enable row level security;
+
+-- ---------------------------------------------------------------
+-- TEAMS: each account's own teams (a name and a list of persona ids for the group table).
+-- Scoped by owner_id like everything above, so one account's teams are never visible to another.
+-- `source` is the id of the ready-made (catalog) team a copy came from, if any.
+-- ---------------------------------------------------------------
+create table if not exists teams (
+  id          uuid primary key default gen_random_uuid(),
+  owner_id    uuid not null references owners(id) on delete cascade,
+  name        text not null,
+  persona_ids jsonb not null default '[]'::jsonb,
+  source      text,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists teams_owner_idx on teams(owner_id, created_at);
+alter table teams enable row level security;
