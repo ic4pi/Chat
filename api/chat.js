@@ -8,6 +8,7 @@
 
 import { loadConfig } from '../lib/config.js';
 import { requestContext, visiblePersonas } from '../lib/access.js';
+import { isSeoPersona, siteContextFor } from '../lib/site-context.js';
 import { resolveProvider, withProviderChatExtras, formatProviderError } from '../lib/providers.js';
 import { requirePaidAccess } from '../lib/model-meta.js';
 import { prepareImageMessages, hasImageParts } from '../lib/vision.js';
@@ -408,14 +409,21 @@ export default async function handler(req, res) {
   // it can render real links instead of trusting whatever the model claims.
   let searchNotice;
   let sources = [];
-  let effectiveSystemPrompt = basePrompt;
+  // The SEO team works from the real site: a web address in a recent message is audited and handed to the persona.
+  let siteBlock = '';
+  if (isSeoPersona(personaId)) {
+    const recent = [...chatMessages].reverse().filter((m) => m.role === 'user').slice(0, 6)
+      .map((m) => (typeof m.content === 'string' ? m.content : (Array.isArray(m.content) ? m.content.filter((x) => x?.type === 'text').map((x) => x.text).join(' ') : '')));
+    siteBlock = await siteContextFor(recent.join('\n'), { req });
+  }
+  let effectiveSystemPrompt = [basePrompt, siteBlock].filter(Boolean).join('\n\n');
   if (wantWebSearch) {
     try {
       const lastUser = [...chatMessages].reverse().find((m) => m.role === 'user');
       const query = (typeof webSearchQuery === 'string' && webSearchQuery.trim()) || extractQueryText(lastUser?.content);
       sources = await searchWeb(query);
       const context = formatSearchContext(query, sources);
-      effectiveSystemPrompt = [basePrompt, context].filter(Boolean).join('\n\n');
+      effectiveSystemPrompt = [effectiveSystemPrompt, context].filter(Boolean).join('\n\n');
     } catch (err) {
       searchNotice = `Web search skipped: ${err.message}`;
     }

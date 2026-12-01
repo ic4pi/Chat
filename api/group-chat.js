@@ -18,6 +18,7 @@
 
 import { loadConfig } from '../lib/config.js';
 import { requestContext, visiblePersonas } from '../lib/access.js';
+import { isSeoPersona, siteContextFor } from '../lib/site-context.js';
 import { fetchWithModelFallback } from '../lib/model-health.js';
 import { resolveProvider, withProviderChatExtras } from '../lib/providers.js';
 import { requirePaidAccess } from '../lib/model-meta.js';
@@ -461,6 +462,14 @@ export default async function handler(req, res) {
     // The business is the owner's: nobody else's table is told about it.
     try { if (ctx.isOwner) bizBlock = businessBlock(await getBusiness()); } catch { /* the round goes on without it */ }
 
+    // The SEO team works from the real site: a web address in a recent message is audited once per round and
+    // handed to the SEO personas only.
+    let siteBlock = '';
+    if (personas.some((p) => isSeoPersona(p.id))) {
+      const recentUser = [...history].reverse().filter((m) => m.role === 'user').slice(0, 6).map((m) => String(m.content || ''));
+      siteBlock = await siteContextFor([recentUser.join('\n'), topicText].join('\n'), { req });
+    }
+
     sseWrite(res, {
       type: 'status',
       message: `Updating table context (${mode}) · ${personas.length} personas…`,
@@ -575,7 +584,7 @@ export default async function handler(req, res) {
         }
       }
 
-      const personaPrompt = [master, persona.systemPrompt, TEAM_IDS.includes(persona.id) ? bizBlock : '', modeRules, teamActionsBlock, searchContext]
+      const personaPrompt = [master, persona.systemPrompt, TEAM_IDS.includes(persona.id) ? bizBlock : '', modeRules, teamActionsBlock, searchContext, isSeoPersona(persona.id) ? siteBlock : '']
         .filter((s) => typeof s === 'string' && s.trim())
         .join('\n\n');
 
