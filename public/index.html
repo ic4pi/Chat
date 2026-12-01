@@ -219,6 +219,9 @@ if(!n)start();setTimeout(start,2500)})();
       <button class="mod-nav-btn active" data-mod="chat" type="button" aria-current="page">
         <span class="mn-ico">☷</span><span class="mn-label">Chat</span>
       </button>
+      <button id="navGroup" class="mod-nav-btn" data-mod="group" type="button">
+        <span class="mn-ico">⌬</span><span class="mn-label">Teams</span>
+      </button>
       <button id="navWorkspace" class="mod-nav-btn" data-mod="workspace" type="button">
         <span class="mn-ico">⚙</span><span class="mn-label">Code Space</span>
       </button>
@@ -466,6 +469,17 @@ if(!n)start();setTimeout(start,2500)})();
         </div>
         <span class="group-rounds-hint">Each persona speaks once per round.</span>
       </div>
+      <fieldset class="group-teams">
+        <legend>Team</legend>
+        <p class="group-persona-models-hint">Pick one of your teams to seat it, or tick people below and save them as a team. Your teams are yours alone.</p>
+        <div class="group-teams-row">
+          <select id="groupTeamSelect" aria-label="Your teams"><option value="">Everyone available</option></select>
+          <button id="groupTeamSave" class="text-btn" type="button">Save as team</button>
+          <button id="groupTeamDelete" class="text-btn" type="button" hidden>Delete team</button>
+        </div>
+        <div id="groupTeamStarters" class="group-teams-starters"></div>
+        <div id="groupTeamMsg" class="group-persona-models-hint" role="status"></div>
+      </fieldset>
       <fieldset class="group-persona-models">
         <legend>Persona models</legend>
         <p class="group-persona-models-hint">Scroll the list. Provider first, then a model from that provider.</p>
@@ -635,6 +649,11 @@ if(!n)start();setTimeout(start,2500)})();
 
   <p class="sheet-label">Go to</p>
   <div class="module-grid">
+    <button id="groupBtn" class="module-card" type="button">
+      <span class="m-ico">⌬</span>
+      <span class="m-name">Teams</span>
+      <span class="m-sub">Seat a team at the table</span>
+    </button>
     <button id="workspaceBtn" class="module-card" type="button">
       <span class="m-ico">⌘</span>
       <span class="m-name">Code Space</span>

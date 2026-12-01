@@ -4,6 +4,7 @@
 //           (the free site checker)      POST /api/agency?op=check  { site } → a scored report (nothing saved)
 //   Admin   (HTTP Basic auth)    GET  /team   (= ?op=page)           → the Team page
 //                                GET  ?op=overview                   → leads, business, activity, controls
+//                                GET/PUT ?op=catalog                 → the ready-made teams offered to every account
 //                                PUT  ?op=business[&brand=id] { profile, offers }   (brands: lib/brands.js)
 //                                POST ?op=discuss                    → the team discusses the profile now
 //                                POST ?op=draft&id=                  → the closer drafts a reply (sends nothing)
@@ -32,6 +33,7 @@ import { getAutopostState } from '../lib/autopost.js';
 import { sendEmail } from '../lib/email.js';
 import { reconnectPage } from '../lib/meta-token.js';
 import { toolsStatus } from '../lib/job-tools.js';
+import { getCatalog, saveCatalog } from '../lib/catalog.js';
 
 const PAGE = `<!DOCTYPE html>
 <html lang="en">
@@ -136,6 +138,15 @@ export default async function handler(req, res) {
         emailReady: !!account,
         notifyReady: !!(process.env.LEAD_NOTIFY_EMAIL || '').trim(),
       });
+    }
+
+    // The ready-made teams every account may add a copy of (lib/catalog.js). Owner only, like the rest of this page.
+    if (op === 'catalog' && req.method === 'GET') {
+      const [catalog, config] = await Promise.all([getCatalog(), loadConfig()]);
+      return res.status(200).json({ catalog, personas: (config.personas || []).map((p) => ({ id: p.id, name: p.name })) });
+    }
+    if (op === 'catalog' && req.method === 'PUT') {
+      return res.status(200).json({ catalog: await saveCatalog(body) });
     }
 
     if (op === 'business' && req.method === 'PUT') {

@@ -472,6 +472,7 @@ function render() {
     connectionsSection(),
     prospectSection(),
     businessSection(),
+    catalogSection(),
     rest.length ? el('section', { class: 'admin-section' }, el('h2', { text: `Handled (${rest.length})` }), rest.map(leadCard)) : null,
     el('section', { class: 'admin-section' },
       el('h2', { text: 'What the team did' }),
@@ -480,10 +481,61 @@ function render() {
         : el('p', { class: 'admin-hint', text: 'Nothing yet. Posts, comment replies and lead drafts show up here.' })));
 }
 
+// ---- Shared teams: the ready-made teams every other account can add a copy of -------------------------------
+let catalogData = null;   // { teams: [{ id, name, description, personaIds }] }
+
+function catalogSection() {
+  const err = el('div', { class: 'err' });
+  const ok = el('div', { class: 'admin-hint' });
+  const everyone = personas.filter((p) => p.id);
+  const rows = [];
+  const list = el('div');
+
+  function addRow(team) {
+    const name = el('input', { type: 'text', placeholder: 'Team name, e.g. Marketing team', maxlength: '60' });
+    name.value = team?.name || '';
+    const desc = el('input', { type: 'text', placeholder: 'One line on what it is for (optional)', maxlength: '200' });
+    desc.value = team?.description || '';
+    const picked = new Set(team?.personaIds || []);
+    const boxes = everyone.map((p) => {
+      const cb = el('input', { type: 'checkbox' });
+      cb.checked = picked.has(p.id);
+      return { id: p.id, cb, label: el('label', { class: 'catalog-pick' }, cb, ' ', p.name || p.id) };
+    });
+    const box = el('div', { class: 'lead' });
+    const row = { id: team?.id || '', name, desc, boxes, box };
+    const remove = btn('Remove this team', () => { rows.splice(rows.indexOf(row), 1); box.remove(); }, 'text-btn');
+    box.append(
+      el('div', { class: 'field' }, el('label', { text: 'Team name' }), name),
+      el('div', { class: 'field' }, el('label', { text: 'What it is for' }), desc),
+      el('div', { class: 'field' }, el('label', { text: 'Who is in it (up to 12)' }),
+        el('div', { style: 'display:grid;gap:6px;max-height:240px;overflow:auto;padding:4px 0' }, boxes.map((b) => b.label))),
+      el('div', { class: 'row' }, remove));
+    rows.push(row);
+    list.append(box);
+  }
+  (catalogData?.teams || []).forEach(addRow);
+
+  const add = btn('Add a team', () => addRow(null));
+  const save = btn('Save', () => act(save, err, async () => {
+    ok.textContent = '';
+    const teams = rows.map((r) => ({ id: r.id, name: r.name.value, description: r.desc.value, personaIds: r.boxes.filter((b) => b.cb.checked).map((b) => b.id) }));
+    const out = await api('catalog', { method: 'PUT', body: { teams } });
+    catalogData = out.catalog;
+    ok.textContent = `Saved. ${out.catalog.teams.length} ready-made team${out.catalog.teams.length === 1 ? '' : 's'} offered to every account.`;
+  }, async () => {}), 'text-btn primary');
+
+  return el('section', { class: 'admin-section' },
+    el('h2', { text: 'Teams shared with every account' }),
+    el('p', { class: 'admin-hint', text: 'Other accounts can use the personas in these teams, and add a copy of a team to their own teams. They can change their copy without touching yours or anyone else\'s. A persona that is in none of these teams stays yours alone. Your Swear Jar team is not here unless you add it.' }),
+    list, el('div', { class: 'row' }, add, save), ok, err);
+}
+
 async function load() {
   try {
     data = await api('overview');
     accounts = (await api('accounts').catch(() => ({ accounts: [] }))).accounts || [];
+    catalogData = (await api('catalog').catch(() => ({ catalog: null }))).catalog || catalogData;
     allTasks = (await tasksFetch('').catch(() => ({ tasks: [] }))).tasks || [];
     if (!personas.length) {
       const cfg = await fetch('/api/admin-config').then((r) => (r.ok ? r.json() : { personas: [] })).catch(() => ({ personas: [] }));

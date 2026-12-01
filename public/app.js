@@ -663,6 +663,11 @@ const els = {
   cancelGroupBtn: $('cancelGroupBtn'),
   groupTopicInput: $('groupTopicInput'),
   groupPersonaModels: $('groupPersonaModels'),
+  groupTeamSelect: $('groupTeamSelect'),
+  groupTeamSave: $('groupTeamSave'),
+  groupTeamDelete: $('groupTeamDelete'),
+  groupTeamStarters: $('groupTeamStarters'),
+  groupTeamMsg: $('groupTeamMsg'),
   startGroupBtn: $('startGroupBtn'),
   roundsMinus: $('roundsMinus'),
   roundsPlus: $('roundsPlus'),
@@ -6806,6 +6811,121 @@ function clearGroupDraft() {
   if (els.roundsPlus) els.roundsPlus.disabled = false;
 }
 
+// ---------------------------------------------------------------------------
+// Teams: each account's own saved lists of personas for the group table (server: /api/teams).
+// Ready-made teams from the owner are added as a COPY, so changing yours never touches anyone else's.
+// ---------------------------------------------------------------------------
+let myTeams = [];
+let teamStarters = [];
+
+function teamMsg(text, bad) {
+  if (!els.groupTeamMsg) return;
+  els.groupTeamMsg.textContent = text || '';
+  els.groupTeamMsg.style.color = bad ? '#FB7185' : '';
+}
+
+async function teamsApi(op, body) {
+  const res = await fetch(`/api/teams?op=${op}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    credentials: 'same-origin',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+/** Ticks exactly these personas in the group table form (everyone when ids is null). */
+function applyTeamToForm(ids) {
+  const host = els.groupPersonaModels;
+  if (!host) return;
+  const want = ids ? new Set(ids) : null;
+  host.querySelectorAll('.group-persona-row').forEach((row) => {
+    const box = row.querySelector('.group-persona-include');
+    if (box) box.checked = want ? want.has(row.dataset.personaId) : true;
+  });
+}
+
+function renderTeamPicker(selectedId = '') {
+  const sel = els.groupTeamSelect;
+  if (!sel) return;
+  sel.replaceChildren(new Option('Everyone available', ''));
+  for (const t of myTeams) sel.append(new Option(`${t.name} (${t.personaIds.length})`, t.id));
+  sel.value = myTeams.some((t) => t.id === selectedId) ? selectedId : '';
+  if (els.groupTeamDelete) els.groupTeamDelete.hidden = !sel.value;
+  const host = els.groupTeamStarters;
+  if (host) {
+    host.replaceChildren();
+    for (const t of teamStarters) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'text-btn';
+      b.textContent = `+ Add ${t.name}`;
+      b.title = t.description || '';
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        try {
+          const out = await teamsApi('add-starter', { id: t.id });
+          myTeams = [...myTeams.filter((x) => x.id !== out.team.id), out.team];
+          teamStarters = teamStarters.filter((x) => x.id !== t.id);
+          renderTeamPicker(out.team.id);
+          applyTeamToForm(out.team.personaIds);
+          teamMsg(`Added ${out.team.name} to your teams.`);
+        } catch (err) { teamMsg(err.message || String(err), true); b.disabled = false; }
+      });
+      host.append(b);
+    }
+  }
+}
+
+async function loadTeams() {
+  try {
+    const out = await teamsApi('list');
+    myTeams = out.teams || [];
+    teamStarters = out.starters || [];
+    renderTeamPicker(els.groupTeamSelect?.value || '');
+  } catch { /* the table still works with everyone available */ }
+}
+
+els.groupTeamSelect?.addEventListener('change', () => {
+  const t = myTeams.find((x) => x.id === els.groupTeamSelect.value);
+  if (els.groupTeamDelete) els.groupTeamDelete.hidden = !t;
+  applyTeamToForm(t ? t.personaIds : null);
+  teamMsg(t ? `${t.name}: ${t.personaIds.length} at the table.` : '');
+});
+
+els.groupTeamSave?.addEventListener('click', async () => {
+  const ids = collectSelectedPersonaIdsFromForm();
+  if (!ids.length) { teamMsg('Tick at least one persona first.', true); return; }
+  const current = myTeams.find((x) => x.id === els.groupTeamSelect?.value);
+  const name = (window.prompt(current ? 'Save these people to this team. Name:' : 'Name this team:', current ? current.name : '') || '').trim();
+  if (!name) return;
+  els.groupTeamSave.disabled = true;
+  try {
+    const out = current
+      ? await teamsApi('update', { id: current.id, name, personaIds: ids })
+      : await teamsApi('create', { name, personaIds: ids });
+    myTeams = [...myTeams.filter((x) => x.id !== out.team.id), out.team];
+    renderTeamPicker(out.team.id);
+    teamMsg(`Saved ${out.team.name}.`);
+  } catch (err) { teamMsg(err.message || String(err), true); }
+  els.groupTeamSave.disabled = false;
+});
+
+els.groupTeamDelete?.addEventListener('click', async () => {
+  const t = myTeams.find((x) => x.id === els.groupTeamSelect?.value);
+  if (!t || !window.confirm(`Delete the team "${t.name}"? This only removes your copy.`)) return;
+  try {
+    await teamsApi('delete', { id: t.id });
+    myTeams = myTeams.filter((x) => x.id !== t.id);
+    renderTeamPicker('');
+    applyTeamToForm(null);
+    teamMsg('Team deleted.');
+    void loadTeams();   // a ready-made team you deleted becomes available to add again
+  } catch (err) { teamMsg(err.message || String(err), true); }
+});
+
 async function openGroupModal() {
   if (!els.groupModal) return;
   els.groupModal.classList.remove('hidden');
@@ -6816,6 +6936,7 @@ async function openGroupModal() {
   } catch (err) {
     console.warn('Could not render persona model assignments:', err);
   }
+  void loadTeams();
   if (els.groupTopicInput) {
     setTimeout(() => {
       els.groupTopicInput.focus();
