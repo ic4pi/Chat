@@ -416,6 +416,26 @@ if(!n)start();setTimeout(start,2500)})();
   </div>
 </div>
 
+<!-- SEO a site: audit one site with real data, then hand it to the SEO team -->
+<div id="seoModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="seoModalTitle">
+  <div class="modal seo-modal" role="document">
+    <div class="modal-header">
+      <h2 id="seoModalTitle">SEO a site</h2>
+      <button id="seoClose" class="icon-btn" title="Close" type="button" aria-label="Close">×</button>
+    </div>
+    <p class="keys-hint">Type a site address. We read its real pages (home page, robots.txt, sitemap and a few linked pages) and report what a search engine sees.</p>
+    <div class="seo-form">
+      <input id="seoUrlInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="example.com" aria-label="Site address" />
+      <button id="seoRunBtn" class="text-btn primary" type="button">Audit</button>
+    </div>
+    <div id="seoStatus" class="keys-hint" role="status"></div>
+    <div id="seoResults" class="seo-results"></div>
+    <div class="seo-actions">
+      <button id="seoDiscussBtn" class="text-btn primary" type="button" hidden>Discuss with the SEO team</button>
+    </div>
+  </div>
+</div>
+
 <!-- Group module: pick mode + topic, then all personas sit at the table -->
 <div id="groupModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="groupModalTitle">
   <div class="modal group-modal" role="document">
@@ -653,6 +673,11 @@ if(!n)start();setTimeout(start,2500)})();
       <span class="m-ico">⌬</span>
       <span class="m-name">Teams</span>
       <span class="m-sub">Seat a team at the table</span>
+    </button>
+    <button id="seoBtn" class="module-card" type="button">
+      <span class="m-ico">⌕</span>
+      <span class="m-name">SEO a site</span>
+      <span class="m-sub">Audit a site, ask the team</span>
     </button>
     <button id="workspaceBtn" class="module-card" type="button">
       <span class="m-ico">⌘</span>

@@ -1286,3 +1286,20 @@ button:hover:not(:disabled) { text-shadow: 0 0 8px rgba(255,46,99,.5); }
 .group-teams-row select { flex: 1 1 160px; min-width: 0; }
 .group-teams-starters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .group-teams-starters button { white-space: nowrap; }
+
+/* SEO a site */
+.seo-modal { max-width: 640px; }
+.seo-form { display: flex; gap: 8px; margin-top: 10px; }
+.seo-form input { flex: 1 1 auto; min-width: 0; padding: 10px; font-size: 16px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border-2); border-radius: 8px; }
+.seo-results { margin-top: 12px; display: grid; gap: 12px; }
+.seo-score { display: flex; align-items: baseline; gap: 10px; }
+.seo-score b { font-size: 34px; }
+.seo-card { border: 1px solid var(--border-2); border-radius: 10px; padding: 10px 12px; }
+.seo-card h3 { margin: 0 0 6px; font-size: 14px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+.seo-card ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.seo-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; }
+.seo-facts dt { color: var(--muted); }
+.seo-facts dd { margin: 0; word-break: break-word; }
+.seo-bad { color: #FB7185; }
+.seo-good { color: #4ADE80; }
+.seo-actions { display: flex; justify-content: flex-end; margin-top: 12px; }

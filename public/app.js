@@ -6926,6 +6926,138 @@ els.groupTeamDelete?.addEventListener('click', async () => {
   } catch (err) { teamMsg(err.message || String(err), true); }
 });
 
+// ---------------------------------------------------------------------------
+// SEO a site: audit one site with real data (POST /api/agency?op=seo-audit), then seat the SEO team to discuss it.
+// Everything shown goes in with textContent; the site is a stranger's page.
+// ---------------------------------------------------------------------------
+let seoLast = null;
+
+function seoEl(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  if (cls) n.className = cls;
+  return n;
+}
+
+function seoRender(audit) {
+  const host = document.getElementById('seoResults');
+  if (!host) return;
+  host.replaceChildren();
+  if (audit.blocked) { host.append(seoEl('div', audit.blocked, 'seo-bad')); return; }
+  const h = audit.home;
+  const score = seoEl('div', null, 'seo-score');
+  score.append(seoEl('b', `${audit.score}/100`), seoEl('span', `Grade ${audit.grade} · ${audit.finalUrl}`));
+  host.append(score);
+
+  if (audit.topFixes?.length) {
+    const card = seoEl('div', null, 'seo-card');
+    card.append(seoEl('h3', 'Biggest gaps'));
+    const ul = seoEl('ul');
+    for (const c of audit.topFixes) { const li = seoEl('li'); li.append(seoEl('strong', `${c.label}. `), c.detail + ' ' + (c.fix || '')); ul.append(li); }
+    card.append(ul); host.append(card);
+  }
+  if (audit.problems?.length) {
+    const card = seoEl('div', null, 'seo-card');
+    card.append(seoEl('h3', `Problems across ${1 + audit.pages.length} pages`));
+    const ul = seoEl('ul');
+    for (const p of audit.problems.slice(0, 12)) ul.append(seoEl('li', p));
+    card.append(ul); host.append(card);
+  }
+
+  const facts = seoEl('dl', null, 'seo-facts');
+  const row = (k, v, bad) => { facts.append(seoEl('dt', k), seoEl('dd', v, bad === true ? 'seo-bad' : bad === false ? 'seo-good' : '')); };
+  row('Title', `${h.title || 'MISSING'} (${h.titleLength} chars)`, !h.title);
+  row('Description', h.description ? `${h.description} (${h.descriptionLength} chars)` : 'MISSING', !h.description);
+  row('Canonical', h.canonical ? `${h.canonical}${h.canonicalMatches === false ? ' (points elsewhere)' : ''}` : 'none', h.canonical ? h.canonicalMatches === false : null);
+  row('Indexable', h.indexable ? 'yes' : 'NO — blocked from search', !h.indexable);
+  row('H1 headings', String(h.h1Count), h.h1Count !== 1);
+  row('Content', `about ${h.words} words · ${h.images} images (${h.imagesNoAlt} without alt text)`, null);
+  row('Links', `${h.links.internal} internal · ${h.links.external} external`, null);
+  row('Structured data', h.structuredData.length ? h.structuredData.join(', ') : 'none found', !h.structuredData.length);
+  row('robots.txt', audit.robots.present ? 'found' : 'not found', !audit.robots.present);
+  row('Sitemap', audit.sitemap.present ? `${audit.sitemap.urlCount} URLs` : 'not found', !audit.sitemap.present);
+  row('Speed', `server ${audit.ttfbMs} ms · page ${(audit.totalMs / 1000).toFixed(1)} s · ${audit.htmlKb} KB · ${audit.compression}`, null);
+  row('Security', audit.https ? 'HTTPS' : 'NOT HTTPS', !audit.https);
+  const factsCard = seoEl('div', null, 'seo-card');
+  factsCard.append(seoEl('h3', 'What a search engine sees on the home page'), facts);
+  host.append(factsCard);
+
+  if (audit.pages?.length) {
+    const card = seoEl('div', null, 'seo-card');
+    card.append(seoEl('h3', 'Other pages checked'));
+    const ul = seoEl('ul');
+    for (const p of audit.pages) {
+      ul.append(seoEl('li', p.status && p.status < 400
+        ? `${p.path}: ${p.title || 'no title'} · description ${p.descriptionLength ? `${p.descriptionLength} chars` : 'missing'} · H1 ${p.h1 || 'missing'} · ~${p.words} words${p.indexable === false ? ' · NOINDEX' : ''}`
+        : `${p.path}: ${p.error || `error ${p.status}`}`));
+    }
+    card.append(ul); host.append(card);
+  }
+}
+
+async function seoRun() {
+  const input = document.getElementById('seoUrlInput');
+  const status = document.getElementById('seoStatus');
+  const run = document.getElementById('seoRunBtn');
+  const discuss = document.getElementById('seoDiscussBtn');
+  const site = (input?.value || '').trim();
+  if (!site) { status.textContent = 'Type a site address first.'; return; }
+  run.disabled = true; discuss.hidden = true; seoLast = null;
+  document.getElementById('seoResults')?.replaceChildren();
+  status.style.color = '';
+  status.textContent = 'Reading the site… this takes a few seconds.';
+  try {
+    const res = await fetch('/api/agency?op=seo-audit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    seoLast = data.audit;
+    status.textContent = '';
+    seoRender(data.audit);
+    discuss.hidden = !!data.audit.blocked;
+  } catch (err) {
+    status.style.color = '#FB7185';
+    status.textContent = err.message || String(err);
+  }
+  run.disabled = false;
+}
+
+/** Seats the SEO team on a free model each and starts the discussion with the site named, so the server audits it for them. */
+async function seoDiscuss() {
+  const status = document.getElementById('seoStatus');
+  const ids = personas.filter((p) => /^seo-/.test(p.id)).map((p) => p.id);
+  if (!ids.length) { status.style.color = '#FB7185'; status.textContent = 'The SEO team is not available to this account.'; return; }
+  let model = null;
+  try {
+    const d = await (await fetch('/api/models?op=defaults')).json();
+    const pick = d?.defaults?.openrouter?.chat || null;
+    if (pick) model = { provider: 'openrouter', model: pick };
+  } catch { /* fall through */ }
+  if (!model) { status.style.color = '#FB7185'; status.textContent = 'Could not find a free model to run the team on. Try again in a moment.'; return; }
+  const assigned = {};
+  for (const id of ids) assigned[id] = { ...model };
+  const url = seoLast?.finalUrl || document.getElementById('seoUrlInput')?.value || '';
+  const topic = `Audit ${url}. Tell me the biggest problems and the plan, in order.`;
+  ensurePersonaVoices(personas);
+  createGroupChat('orchestrated', topic, assigned, 3, ids, {});
+  document.getElementById('seoModal')?.classList.add('hidden');
+  if (isMobileViewport()) state.chatsCollapsed = true;
+  saveState();
+  await renderAll();
+  if (els.input) els.input.placeholder = 'Address the table…';
+  chatStickToBottom = true;
+  await sendGroupMessage(topic);
+}
+
+document.getElementById('seoBtn')?.addEventListener('click', () => {
+  document.getElementById('sheetScrim')?.click();
+  document.getElementById('seoModal')?.classList.remove('hidden');
+  setTimeout(() => document.getElementById('seoUrlInput')?.focus(), 50);
+});
+document.getElementById('seoClose')?.addEventListener('click', () => document.getElementById('seoModal')?.classList.add('hidden'));
+document.getElementById('seoRunBtn')?.addEventListener('click', () => { void seoRun(); });
+document.getElementById('seoUrlInput')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void seoRun(); } });
+document.getElementById('seoDiscussBtn')?.addEventListener('click', () => { void seoDiscuss(); });
+
 async function openGroupModal() {
   if (!els.groupModal) return;
   els.groupModal.classList.remove('hidden');

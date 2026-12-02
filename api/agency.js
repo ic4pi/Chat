@@ -10,6 +10,7 @@
 //                                POST ?op=draft&id=                  → the closer drafts a reply (sends nothing)
 //                                PUT  ?op=lead&id=   { status, value, notes, draft }
 //                                POST ?op=send&id=                   → sends the APPROVED draft, once
+//   Public (the SEO screen)      POST /api/agency?op=seo-audit         → { audit, text } deep audit of one site (same-origin)
 //                                POST ?op=prospect { site, email, name?, company? } → checks THEIR site, saves an outbound lead
 //                                GET  ?op=accounts                   → social/email accounts (no secrets) + autopost status
 //                                PUT  ?op=account  { id, autopostEvery, autopostPerDay }
@@ -26,6 +27,7 @@ import { BRANDS, DEFAULT_BRAND, normalizeBrandId, isBrandId } from '../lib/brand
 import { agency, limits } from '../lib/agency-control.js';
 import { leads, validateLeadInput, withinRate } from '../lib/leads.js';
 import { checkSite, reportText } from '../lib/site-check.js';
+import { auditSite, auditText } from '../lib/seo-audit.js';
 import { draftLead, sendLead, notifyNewLead, emailAccount, envEmailAccount, teamActivity } from '../lib/lead-ops.js';
 import { KV_ENABLED } from '../lib/kv.js';
 import { loadConfig, updateSocialAccounts } from '../lib/config.js';
@@ -110,10 +112,28 @@ async function handleSiteCheck(req, res) {
   }
 }
 
+const SEO_AUDITS_PER_HOUR = 6;
+
+/** The SEO audit behind the "SEO a site" screen: public like the free checker (it only reads the site the visitor
+ * named, through the same hardened fetcher), so limited per sender and drawn from the same daily budget. Same-origin only. */
+async function handleSeoAudit(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return res.status(405).json({ error: 'POST only' }); }
+  try {
+    if (!(await withinRate('seo-audit', clientIp(req), SEO_AUDITS_PER_HOUR))) return res.status(429).json({ error: 'That is a lot of audits in an hour. Try again a little later.' });
+    if (!(await agency.consume('siteChecks', CHECKS_PER_DAY))) return res.status(429).json({ error: 'The audit tool is very busy today. Please try again tomorrow.' });
+    const audit = await auditSite((req.body || {}).site);
+    return res.status(200).json({ audit, text: auditText(audit) });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Could not audit that site.' });
+  }
+}
+
 export default async function handler(req, res) {
   const op = String(req.query?.op || '');
   if (op === 'lead') return handleLeadIntake(req, res);
   if (op === 'check') return handleSiteCheck(req, res);
+  if (op === 'seo-audit') return handleSeoAudit(req, res);
 
   if (!(await requireOwnerOrAdmin(req, res))) return;
   res.setHeader('Cache-Control', 'no-store');
