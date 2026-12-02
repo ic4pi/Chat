@@ -949,6 +949,14 @@ select { appearance: none; }
 .stepper-btn:hover { border-color: var(--brass-dk); color: var(--brass-lt); }
 .rounds-display { font-family: var(--mono); font-size: 19px; min-width: 16px; text-align: center; }
 .group-rounds-hint { font-size: 14px; color: var(--muted-2); }
+.group-lead-field { margin: 0 0 14px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--panel-2); }
+.group-lead-field label { display: block; margin-bottom: 6px; color: var(--muted); font-family: var(--display); font-size: 16px; }
+.group-lead-field select { width: 100%; min-height: 44px; margin: 0; font-size: 16px; }
+.group-lead-field .group-persona-models-hint { margin: 8px 0 0; line-height: 1.45; }
+@media (hover: none), (max-width: 600px) {
+  .stepper-btn { width: 44px; height: 44px; }
+  .group-persona-include { width: 24px; height: 24px; }
+}
 
 .group-persona-models { border: 0; padding: 0; margin: 0; }
 .group-persona-models legend { font-size: 16px; color: var(--muted); margin-bottom: 4px; padding: 0; font-family: var(--display); }

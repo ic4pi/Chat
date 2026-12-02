@@ -164,6 +164,8 @@ textarea, input, [data-testid="chat-messages"], [data-testid="chat-messages"] * 
   .ws-topbar-row { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .ws-topbar-row::-webkit-scrollbar { display: none; }
   .ws-topbar-row > * { flex-shrink: 0; }
+  .ws-topbar-row button, .ws-topbar-row select, .ws-topbar-row a { min-height: 44px; }
+  .ws-topbar-row select { font-size: 16px !important; }
   .ws-chat-form { flex-wrap: wrap !important; }
   .ws-chat-input { flex: 1 1 100% !important; order: -1; font-size: 16px !important; }
   .mobile-tabs button { -webkit-appearance: none; appearance: none; outline: none; box-shadow: none; border-radius: 0; }

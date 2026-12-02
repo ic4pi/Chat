@@ -11,6 +11,7 @@ const server=http.createServer((req,res)=>{ const u=req.url.split('?')[0];
   if(u==='/api/agent-chat'){ const j=JSON.parse(b); calls.push({orch:!!j.orchestrate,sys:String(j.systemPrompt||'')});
     if(j.orchestrate){ orchN++; if(orchN===1) return sse(res,"Plan's up — building the page.\n<<<BRIEF\nGoal: a hello page\nFiles: index.html\nBRIEF>>>\n<<<PLAN\n## Build\n- [ ] Write index.html\n- [ ] Style it\n## Ship\n- [ ] Deploy\nPLAN>>>"); return sse(res,"Noted."); }
     return sse(res,'File: index.html\n```html\n<!doctype html><h1>Hello</h1>\n```'); }
+  if(u==='/api/public-config'){ res.setHeader('content-type','application/json'); return res.end(JSON.stringify({personas:[{id:'nexus',name:'Nexus'}]})); }
   res.setHeader('content-type','application/json'); res.end(JSON.stringify({sandboxId:'sb1',sessionId:'sb1',ok:true,files:[],tree:[],results:[]})); }); return; }
  let f=path.join(root,u.endsWith('/')?u+'index.html':u); if(fs.existsSync(f)&&fs.statSync(f).isDirectory()) f=path.join(f,'index.html'); if(!fs.existsSync(f)){res.statusCode=404;return res.end();}
  const ext=path.extname(f); res.setHeader('content-type',{'.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png'}[ext]||'application/octet-stream'); res.end(fs.readFileSync(f)); }).listen(0);
@@ -21,6 +22,7 @@ await pg.goto('http://localhost:'+PORT+'/agent/'); await pg.waitForTimeout(3000)
 const planBtn=pg.locator('button[title^="Build plan"]');
 check('plan button is on the toolbar, empty at first', (await planBtn.textContent()).trim()==='☑');
 await pg.locator('button:has-text("Start blank project"):visible').first().click(); await pg.waitForTimeout(2500);
+await pg.locator('[data-testid=persona-select]:visible').first().selectOption('nexus');
 const ta=pg.locator('[data-testid=chat-input]:visible').first();
 await ta.fill('build me a hello page'); await ta.press('Control+Enter'); await pg.waitForTimeout(5000);
 const body=await pg.locator('body').innerText();

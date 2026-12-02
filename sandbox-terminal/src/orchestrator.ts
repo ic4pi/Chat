@@ -1,11 +1,10 @@
 /**
  * Persona-as-orchestrator for the Code Space.
  *
- * The user talks to their chat persona, never to the coder directly. The
- * persona sees the whole conversation (including the main-chat history the
- * handoff brought in), the live code space state, and a compact report of
- * everything the coder did — then writes a <<<BRIEF … BRIEF>>> block that
- * becomes the coder's entire instruction. The coder never sees the raw chat.
+ * Optional Guided mode: the user talks to a chat persona, which sees the
+ * conversation (including main-chat handoff history), live workspace state,
+ * and a compact report of the coder's work — then writes a <<<BRIEF … BRIEF>>>
+ * block for the coder. Direct mode bypasses this file's network workflow.
  *
  * Pure helpers only; ChatPane owns the network calls.
  */
@@ -46,6 +45,8 @@ export interface OrchestratorPrefs {
   /** Persona's own model; empty = use the coder's pick. */
   provider: string;
   model: string;
+  /** Distinguishes a deliberate selection from the old implicit Nexus default. */
+  explicit?: boolean;
 }
 
 export function loadOrchestratorPrefs(): OrchestratorPrefs {
@@ -53,19 +54,23 @@ export function loadOrchestratorPrefs(): OrchestratorPrefs {
     const raw = localStorage.getItem(PREFS_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Partial<OrchestratorPrefs>;
-      return {
-        personaId: typeof p.personaId === 'string' ? p.personaId : 'nexus',
-        provider: typeof p.provider === 'string' ? p.provider : '',
-        model: typeof p.model === 'string' ? p.model : '',
-      };
+      const personaId = typeof p.personaId === 'string' ? p.personaId : '';
+      const provider = typeof p.provider === 'string' ? p.provider : '';
+      const model = typeof p.model === 'string' ? p.model : '';
+      // Retire only the old implicit state. A new explicit choice survives even
+      // when Guided Nexus uses the coder's current provider/model (both blank).
+      if (personaId === 'nexus' && !provider && !model && p.explicit !== true) {
+        return { personaId: '', provider: '', model: '' };
+      }
+      return { personaId, provider, model, explicit: p.explicit === true };
     }
   } catch { /* ignore */ }
-  // On by default — talking to the persona is the point.
-  return { personaId: 'nexus', provider: '', model: '' };
+  // Direct is the lightweight default. Guided orchestration remains an explicit choice.
+  return { personaId: '', provider: '', model: '' };
 }
 
 export function saveOrchestratorPrefs(p: OrchestratorPrefs): void {
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* ignore */ }
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ ...p, explicit: true })); } catch { /* ignore */ }
   noteSettingsChanged();
 }
 

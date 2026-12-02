@@ -26,6 +26,17 @@ import { searchWeb, formatSearchContext } from '../lib/websearch.js';
 import { resolveOwner } from '../lib/hub.js';
 import { recentTeamActions, formatTeamActions } from '../lib/team-log.js';
 import { getBusiness, businessBlock, TEAM_IDS } from '../lib/business-profile.js';
+import {
+  MAX_FOCUSED_SPECIALISTS,
+  appendFocusedRound,
+  detectHandoff,
+  expectedTurnsFor,
+  formatRecent,
+  normalizeFocusedDigest,
+  normalizeMode,
+  orderWithLead,
+  withEarlier,
+} from '../lib/group-coordination.js';
 
 const UPSTREAM_TIMEOUT_MS = 90_000;
 const MAX_PERSONAS = 12;
@@ -60,46 +71,19 @@ const MODE_RULES = {
 - Still respond to what others said; don't monologue forever.
 - 1–3 short paragraphs. Do not speak for other personas.`,
 
-  orchestrated: `MODE: ORCHESTRATED
-- You are the lead on this round. Everyone else stays silent unless you bring them in.
-- If someone else's specific expertise is actually needed, address them BY NAME directly
-  in your reply (e.g. "Rook, can you check the auth flow on this?") — naming them pulls
-  them into the round to respond next. Don't name someone just to be polite.
-- If no one else needs to weigh in, answer fully yourself and stop there.
-- Whoever you bring in can bring in someone else the same way, if they genuinely need to.
+  orchestrated: `MODE: FOCUSED TEAM
+- The first speaker leads this round. Everyone else stays silent unless explicitly asked to help.
+- Bring in a specialist only when their expertise is genuinely needed. Address them directly
+  with a concrete request (prefer "@Rook, can you check the auth flow?"). Merely mentioning
+  a name, praising someone, or guessing what they might say does NOT summon them.
+- If no specialist is needed, answer fully yourself and stop there.
+- A specialist can summon another specialist the same way when it is genuinely necessary.
+- At most three specialist turns: keep the exchange useful, not an endless delegation chain.
 - 1–4 short paragraphs. Do not speak for other personas.`,
 };
 
 function sseWrite(res, obj) {
   res.write(`data: ${JSON.stringify(obj)}\n\n`);
-}
-
-function normalizeMode(raw) {
-  const m = String(raw || '').toLowerCase().trim();
-  if (m === 'boardroom' || m === 'board') return 'boardroom';
-  if (m === 'brainstorm' || m === 'brainstorming') return 'brainstorm';
-  if (m === 'freechat' || m === 'free' || m === 'free-chat') return 'freechat';
-  if (m === 'orchestrated' || m === 'orchestrate' || m === 'lead') return 'orchestrated';
-  return 'brainstorm';
-}
-
-/** Compact lines from the last N chat messages for the summarizer / context. */
-function formatRecent(messages, limit = RECENT_WINDOW) {
-  const slice = (Array.isArray(messages) ? messages : []).slice(-limit);
-  return slice
-    .map((m) => {
-      const who =
-        m.role === 'user'
-          ? 'User'
-          : m.personaName || m.personaId || 'Assistant';
-      const text = String(m.content || '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 500);
-      return `${who}: ${text}`;
-    })
-    .filter((line) => line.length > 8)
-    .join('\n');
 }
 
 /**
@@ -155,32 +139,6 @@ async function rankPersonasByRelevance(resolved, model, { topic, personas, recen
   } catch {
     return personas;
   }
-}
-
-/**
- * Did this reply address another seated persona by name? Used to bump that
- * persona to speak next instead of sticking to the fixed relevance order —
- * the difference between a round-robin and a conversation that actually
- * responds to being asked something.
- */
-function detectHandoff(replyText, currentPersona, remainingQueue) {
-  if (!replyText || !remainingQueue.length) return null;
-  let best = null;
-  let bestIndex = Infinity;
-  for (const p of remainingQueue) {
-    const name = (p.name || '').trim();
-    if (!name || name === currentPersona.name) continue;
-    const tokens = [...new Set([name, name.split(/\s+/)[0]])].filter((t) => t.length > 1);
-    for (const t of tokens) {
-      const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const match = new RegExp(`\\b${escaped}\\b`, 'i').exec(replyText);
-      if (match && match.index < bestIndex) {
-        bestIndex = match.index;
-        best = p.id;
-      }
-    }
-  }
-  return best;
 }
 
 function pickKey(providerKeys, providerId, fallbackKey) {
@@ -331,6 +289,34 @@ async function refreshSummary(resolved, model, {
   }
 }
 
+/**
+ * Compress rounds that no longer fit the focused digest into one short note.
+ * Returns '' on any failure so the caller keeps its plain fallback note.
+ */
+async function compressEarlier(resolved, model, { topic, previousEarlier, overflow, signal }) {
+  const prompt = [
+    'Compress these older notes from a team discussion into one short note.',
+    'Keep names, decisions, open questions and disagreements. Max 90 words. No preamble.',
+    `Topic: ${topic}`,
+    previousEarlier ? `Existing note:\n${previousEarlier}` : '',
+    `Older rounds:\n${overflow}`,
+  ].filter(Boolean).join('\n\n');
+  try {
+    const out = await callCompletion(
+      resolved,
+      model,
+      [
+        { role: 'system', content: 'You write terse discussion notes for group chat context.' },
+        { role: 'user', content: prompt },
+      ],
+      { maxTokens: 200, signal, providerId: resolved.id },
+    );
+    return String(out || '').replace(/\s+/g, ' ').trim();
+  } catch {
+    return '';
+  }
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -470,46 +456,48 @@ export default async function handler(req, res) {
       siteBlock = await siteContextFor([recentUser.join('\n'), topicText].join('\n'), { req });
     }
 
+    const isOrchestrated = mode === 'orchestrated';
+    const pinnedLead = isOrchestrated && typeof forcedLeadId === 'string'
+      ? personas.find((p) => p.id === forcedLeadId)
+      : null;
+
     sseWrite(res, {
       type: 'status',
-      message: `Updating table context (${mode}) · ${personas.length} personas…`,
+      message: isOrchestrated
+        ? 'Preparing focused team context…'
+        : `Updating table context (${mode}) · ${personas.length} personas…`,
     });
-    let rollingSummary = await refreshSummary(defaultResolved, defaultModel, {
-      priorSummary: String(clientSummary || '').trim(),
-      recentBlock,
-      topic: topicText,
-      mode,
-      signal: controller.signal,
-    });
+    let rollingSummary = isOrchestrated
+      ? normalizeFocusedDigest({
+          topic: topicText,
+          priorSummary: String(clientSummary || '').trim(),
+          recentBlock,
+        })
+      : await refreshSummary(defaultResolved, defaultModel, {
+          priorSummary: String(clientSummary || '').trim(),
+          recentBlock,
+          topic: topicText,
+          mode,
+          signal: controller.signal,
+        });
     sseWrite(res, { type: 'summary', summary: rollingSummary });
 
     const roundSoFar = [];
     const master = ctx.isOwner ? (config.masterPrompt || '').trim() : '';   // the master prompt is the owner's alone
 
-    const speakingOrder = await rankPersonasByRelevance(defaultResolved, defaultModel, {
+    // A deliberately pinned lead already answers the seating question. Avoid a
+    // hidden ranking model call before honoring that choice.
+    const rankedOrder = pinnedLead ? personas : await rankPersonasByRelevance(defaultResolved, defaultModel, {
       topic: topicText,
       personas,
       recentBlock,
       signal: controller.signal,
     });
+    const speakingOrder = orderWithLead(personas, isOrchestrated ? forcedLeadId : '', rankedOrder);
 
-    // Mutable queue so a persona who gets addressed by name mid-round can be
-    // bumped to speak next, instead of waiting for a fixed relevance order —
-    // this is what makes the table feel like it's actually listening.
-    //
-    // Orchestrated mode inverts the default: instead of everyone queued up
-    // front, only the top-ranked persona (the lead) starts in the queue.
-    // Everyone else sits in `summonPool` and only joins if the lead (or
-    // whoever's speaking) names them directly — detected by the same
-    // detectHandoff() the other modes use for reordering, just driving
-    // whether someone speaks at all instead of only when they speak.
-    const isOrchestrated = mode === 'orchestrated';
-    const pinnedLead = isOrchestrated && typeof forcedLeadId === 'string'
-      ? speakingOrder.find((p) => p.id === forcedLeadId)
-      : null;
-    const queue = isOrchestrated
-      ? (pinnedLead ? [pinnedLead] : speakingOrder.slice(0, 1))
-      : speakingOrder.slice();
+    // Open table modes seat everyone. Focused mode starts with one lead; the
+    // summon pool joins only after explicit, testable delegation language.
+    const queue = isOrchestrated ? speakingOrder.slice(0, 1) : speakingOrder.slice();
     const summonPool = isOrchestrated
       ? speakingOrder.filter((p) => !queue.some((q) => q.id === p.id))
       : [];
@@ -700,7 +688,12 @@ export default async function handler(req, res) {
       // mode everyone's queued already; this just bumps them to speak next
       // instead of three turns later.
       const handoffSearchPool = isOrchestrated ? summonPool : queue;
-      const handoffId = detectHandoff(reply, persona, handoffSearchPool);
+      const focusedSpecialistCount = isOrchestrated
+        ? roundSoFar.slice(1).length + (persona.id === speakingOrder[0]?.id ? 0 : 1)
+        : 0;
+      const handoffId = isOrchestrated && focusedSpecialistCount >= MAX_FOCUSED_SPECIALISTS
+        ? null
+        : detectHandoff(reply, persona, handoffSearchPool);
       if (handoffId) {
         const idx = handoffSearchPool.findIndex((p) => p.id === handoffId);
         if (idx > -1) {
@@ -821,19 +814,46 @@ export default async function handler(req, res) {
       ...(lastUser ? [lastUser] : []),
       ...roundAsMsgs,
     ];
-    rollingSummary = await refreshSummary(defaultResolved, defaultModel, {
-      priorSummary: rollingSummary,
-      recentBlock: formatRecent(forSummary, RECENT_WINDOW),
-      topic: topicText,
-      mode,
-      signal: controller.signal,
-    });
+    if (isOrchestrated) {
+      // Focused rounds fold into a structured digest with no model call. Only
+      // when old rounds fall out of budget is one small call made to compress
+      // them into the "Earlier" note; if it fails, the plain note stays.
+      const folded = appendFocusedRound(rollingSummary, {
+        topic: topicText,
+        ask: lastUser?.content || topicText,
+        turns: roundSoFar,
+      });
+      rollingSummary = folded.summary;
+      if (folded.overflow && !controller.signal.aborted) {
+        const compressed = await compressEarlier(defaultResolved, defaultModel, {
+          topic: topicText,
+          previousEarlier: folded.previousEarlier,
+          overflow: folded.overflow,
+          signal: controller.signal,
+        });
+        if (compressed) rollingSummary = withEarlier(rollingSummary, compressed);
+      }
+    } else {
+      rollingSummary = await refreshSummary(defaultResolved, defaultModel, {
+        priorSummary: rollingSummary,
+        recentBlock: formatRecent(forSummary, RECENT_WINDOW),
+        topic: topicText,
+        mode,
+        signal: controller.signal,
+      });
+    }
+    const participants = roundSoFar
+      .filter((t) => t.id !== '_synthesis')
+      .map((t) => ({ id: t.id, name: t.name }));
     sseWrite(res, { type: 'summary', summary: rollingSummary });
     sseWrite(res, {
       type: 'done',
       summary: rollingSummary,
       turns: roundSoFar.length,
-      expectedTurns: personas.length,
+      expectedTurns: expectedTurnsFor(mode, personas.length),
+      orchestrated: isOrchestrated,
+      lead: participants[0] || null,
+      participants,
       provider: defaultResolved.label,
       model: defaultModel,
     });

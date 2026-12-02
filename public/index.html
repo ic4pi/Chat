@@ -475,11 +475,18 @@ if(!n)start();setTimeout(start,2500)})();
         <label class="group-mode">
           <input type="radio" name="groupMode" value="orchestrated" />
           <span>
-            <strong>Orchestrated</strong>
-            <small>One lead answers; others stay quiet unless named in by someone speaking.</small>
+            <strong>Focused team</strong>
+            <small>Your lead answers; up to 3 specialists join only when explicitly asked.</small>
           </span>
         </label>
       </fieldset>
+      <div id="groupLeadField" class="group-lead-field hidden">
+        <label for="groupLeadSelect">Team lead</label>
+        <select id="groupLeadSelect" aria-describedby="groupLeadHint">
+          <option value="">Choose the most relevant lead</option>
+        </select>
+        <p id="groupLeadHint" class="group-persona-models-hint">A pinned lead skips automatic seating. Specialists do not speak just because their name was mentioned.</p>
+      </div>
       <div class="group-rounds-row">
         <span class="group-rounds-label">Rounds</span>
         <div class="rounds-stepper">
@@ -487,7 +494,7 @@ if(!n)start();setTimeout(start,2500)})();
           <span id="roundsDisplay" class="rounds-display">3</span>
           <button id="roundsPlus"  type="button" class="stepper-btn" aria-label="More rounds">+</button>
         </div>
-        <span class="group-rounds-hint">Each persona speaks once per round.</span>
+        <span id="groupRoundsHint" class="group-rounds-hint">Each persona speaks once per round.</span>
       </div>
       <fieldset class="group-teams">
         <legend>Team</legend>
