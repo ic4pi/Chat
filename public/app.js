@@ -521,7 +521,7 @@ function wasSilentlyDowngradedGroup(c) {
     && c.groupDowngraded !== true
     && typeof c.groupMode === 'string'
     && Array.isArray(c.personaIds) && c.personaIds.length > 0
-    && /^(Boardroom|Brainstorm|Free chat|Orchestrated): /.test(String(c.name || ''));
+    && /^(Boardroom|Brainstorm|Free chat|Orchestrated|Focused team): /.test(String(c.name || ''));
 }
 
 function createChat(opts = {}) {
@@ -538,6 +538,7 @@ function createChat(opts = {}) {
       : {},
     personaIds: Array.isArray(opts.personaIds) ? opts.personaIds : null,
     personaTasks: (opts.personaTasks && typeof opts.personaTasks === 'object') ? opts.personaTasks : {},
+    forcedLeadId: typeof opts.forcedLeadId === 'string' ? opts.forcedLeadId : '',
     provider: state.activeProvider,
     model: state.activeModel,
     personaId: state.activePersonaId,
@@ -559,10 +560,10 @@ const GROUP_MODE_LABELS = {
   boardroom: 'Boardroom',
   brainstorm: 'Brainstorm',
   freechat: 'Free chat',
-  orchestrated: 'Orchestrated',
+  orchestrated: 'Focused team',
 };
 
-function createGroupChat(mode, topic, personaModels = {}, rounds = 3, personaIds = null, personaTasks = {}) {
+function createGroupChat(mode, topic, personaModels = {}, rounds = 3, personaIds = null, personaTasks = {}, forcedLeadId = '') {
   const label = GROUP_MODE_LABELS[mode] || 'Group';
   const chat = createChat({
     kind: 'group',
@@ -571,6 +572,7 @@ function createGroupChat(mode, topic, personaModels = {}, rounds = 3, personaIds
     personaModels,
     personaIds,
     personaTasks,
+    forcedLeadId,
     groupRounds: rounds,
     name: `${label}: ${topic.slice(0, 36)}`,
     messages: [],
@@ -664,6 +666,9 @@ const els = {
   groupTopicInput: $('groupTopicInput'),
   groupPersonaModels: $('groupPersonaModels'),
   groupTeamSelect: $('groupTeamSelect'),
+  groupLeadField: $('groupLeadField'),
+  groupLeadSelect: $('groupLeadSelect'),
+  groupRoundsHint: $('groupRoundsHint'),
   groupTeamSave: $('groupTeamSave'),
   groupTeamDelete: $('groupTeamDelete'),
   groupTeamStarters: $('groupTeamStarters'),
@@ -4338,6 +4343,16 @@ async function runOneRound(chat, updateStatusClock, startedAt, overallFirstPin) 
         ts: Date.now(),
       });
     }
+    const focusedParticipants = Array.isArray(attempt.data?.participants) ? attempt.data.participants : [];
+    if (attempt.data?.orchestrated && focusedParticipants.length > 1) {
+      const leadName = attempt.data.lead?.name || focusedParticipants[0]?.name || 'Lead';
+      const specialists = focusedParticipants.slice(1).map((p) => p.name).filter(Boolean);
+      chat.messages.push({
+        role: 'info',
+        content: `${leadName} led · consulted ${specialists.join(', ')}. Quiet teammates were not expected to speak.`,
+        ts: Date.now(),
+      });
+    }
     renderMessages({ scroll: groupScrollMode('bottom') });
     // Speaking now happens per-turn, as each 'turn' event arrives above —
     // not batched here after the whole round (and its SSE connection) closes.
@@ -6678,7 +6693,10 @@ async function renderGroupPersonaModels() {
       provSelect.disabled = !include.checked;
       modelSelect.disabled = !include.checked || !provSelect.value;
     };
-    include.addEventListener('change', syncIncludeState);
+    include.addEventListener('change', () => {
+      syncIncludeState();
+      renderGroupLeadOptions();
+    });
     syncIncludeState();
 
     provSelect.addEventListener('change', async () => {
@@ -6724,6 +6742,7 @@ async function renderGroupPersonaModels() {
       modelSelect.appendChild(empty);
     }
   }
+  renderGroupLeadOptions();
 }
 
 function collectGroupPersonaModelsFromForm() {
@@ -6761,7 +6780,7 @@ function collectSelectedPersonaIdsFromForm() {
 // ---------------------------------------------------------------------------
 const GROUP_DRAFT_KEY = 'uncensored_group_draft_v1';
 function defaultGroupDraft() {
-  return { topic: '', mode: 'brainstorm', rounds: 3 };
+  return { topic: '', mode: 'brainstorm', rounds: 3, leadId: '' };
 }
 function readGroupDraft() {
   try {
@@ -6772,6 +6791,7 @@ function readGroupDraft() {
       topic: typeof parsed.topic === 'string' ? parsed.topic : '',
       mode: ['boardroom', 'brainstorm', 'freechat', 'orchestrated'].includes(parsed.mode) ? parsed.mode : 'brainstorm',
       rounds: Math.min(20, Math.max(1, parseInt(parsed.rounds, 10) || 3)),
+      leadId: typeof parsed.leadId === 'string' ? parsed.leadId : '',
     };
   } catch {
     return defaultGroupDraft();
@@ -6788,6 +6808,7 @@ function captureGroupDraft() {
     topic: els.groupTopicInput?.value || '',
     mode: modeEl?.value || 'brainstorm',
     rounds: parseInt(els.roundsDisplay?.textContent || '3', 10) || 3,
+    leadId: els.groupLeadSelect?.value || '',
   };
   writeGroupDraft(draft);
   return draft;
@@ -6800,6 +6821,8 @@ function restoreGroupDraft() {
   if (els.roundsDisplay) els.roundsDisplay.textContent = String(draft.rounds);
   if (els.roundsMinus) els.roundsMinus.disabled = draft.rounds <= 1;
   if (els.roundsPlus) els.roundsPlus.disabled = draft.rounds >= 20;
+  if (els.groupLeadSelect) els.groupLeadSelect.dataset.preferred = draft.leadId;
+  updateGroupModeUI();
 }
 function clearGroupDraft() {
   writeGroupDraft(defaultGroupDraft());
@@ -6809,6 +6832,34 @@ function clearGroupDraft() {
   if (els.roundsDisplay) els.roundsDisplay.textContent = '3';
   if (els.roundsMinus) els.roundsMinus.disabled = false;
   if (els.roundsPlus) els.roundsPlus.disabled = false;
+  if (els.groupLeadSelect) {
+    els.groupLeadSelect.value = '';
+    els.groupLeadSelect.dataset.preferred = '';
+  }
+  updateGroupModeUI();
+}
+
+function updateGroupModeUI() {
+  const focused = document.querySelector('input[name="groupMode"]:checked')?.value === 'orchestrated';
+  els.groupLeadField?.classList.toggle('hidden', !focused);
+  if (els.groupRoundsHint) {
+    els.groupRoundsHint.textContent = focused
+      ? 'One lead, then only requested specialists.'
+      : 'Each persona speaks once per round.';
+  }
+}
+
+function renderGroupLeadOptions(preferred = '') {
+  const select = els.groupLeadSelect;
+  if (!select) return;
+  const wanted = preferred || select.dataset.preferred || select.value;
+  const selected = new Set(collectSelectedPersonaIdsFromForm());
+  select.replaceChildren(new Option('Choose the most relevant lead', ''));
+  for (const p of personas) {
+    if (selected.has(p.id)) select.append(new Option(p.name, p.id));
+  }
+  select.value = selected.has(wanted) ? wanted : '';
+  select.dataset.preferred = '';
 }
 
 // ---------------------------------------------------------------------------
@@ -6845,6 +6896,7 @@ function applyTeamToForm(ids) {
     const box = row.querySelector('.group-persona-include');
     if (box) box.checked = want ? want.has(row.dataset.personaId) : true;
   });
+  renderGroupLeadOptions();
 }
 
 function renderTeamPicker(selectedId = '') {
@@ -7132,7 +7184,10 @@ els.startGroupBtn?.addEventListener('click', async () => {
     const t = (groupPersonaTasks[id] || '').trim();
     if (t) tasks[id] = t;
   }
-  createGroupChat(mode, topic, assigned, rounds, personaIds, tasks);
+  const forcedLeadId = mode === 'orchestrated' && personaIds.includes(els.groupLeadSelect?.value)
+    ? els.groupLeadSelect.value
+    : '';
+  createGroupChat(mode, topic, assigned, rounds, personaIds, tasks, forcedLeadId);
   // Clear draft and hide without re-capturing the emptied form.
   clearGroupDraft();
   els.groupModal?.classList.add('hidden');
@@ -7154,8 +7209,12 @@ els.groupTopicInput?.addEventListener('keydown', (e) => {
   }
 });
 document.querySelectorAll('input[name="groupMode"]').forEach((el) => {
-  el.addEventListener('change', () => { captureGroupDraft(); });
+  el.addEventListener('change', () => {
+    updateGroupModeUI();
+    captureGroupDraft();
+  });
 });
+els.groupLeadSelect?.addEventListener('change', () => { captureGroupDraft(); });
 
 function renderAttachPreview() {
   if (!els.attachPreview) return;

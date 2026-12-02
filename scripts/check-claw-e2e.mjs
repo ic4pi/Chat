@@ -47,6 +47,7 @@ const server = http.createServer((req, res) => {
       res.write('data: ' + JSON.stringify({ type: 'done', reply }) + '\n\n');
       return setTimeout(() => res.end(), 100);
     }
+    if (u.pathname === '/api/public-config') { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ personas: [{ id: 'nexus', name: 'Nexus' }] })); }
     if (u.pathname.startsWith('/api/')) { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ sandboxId: 'sb1', ok: true, files: [], tree: [], results: [] })); }
     let f = path.join(ROOT, 'public', u.pathname.endsWith('/') ? u.pathname + 'index.html' : u.pathname);
     if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
@@ -70,6 +71,8 @@ const b = await pw.chromium.launch({ executablePath: process.env.CHROMIUM_PATH |
 const pg = await (await b.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
 const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
 await pg.goto(`${ORIGIN}/agent/`); await pg.waitForTimeout(2500);
+// Guided orchestration is intentional in this flow; fresh Code Spaces default to Direct.
+await pg.locator('[data-testid=persona-select]:visible').first().selectOption('nexus');
 
 const panel = () => pg.locator('[role=dialog][aria-label="Dr Claw"]');
 const chatSend = async (text) => { const ta = pg.locator('[data-testid=chat-input]:visible').first(); await ta.fill(text); await ta.press('Control+Enter'); };

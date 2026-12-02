@@ -1645,7 +1645,7 @@ export function App() {
     <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0,
       borderBottom: '1px solid #18151D', background: '#09080C' }}>
       <div className="ws-topbar-row" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
-        padding: '6px 12px' }}>
+        padding: '6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left))' }}>
         <a href="/" style={{ color: '#FF2E63', fontSize: 16, textDecoration: 'none',
           whiteSpace: 'nowrap', padding: '2px 0', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           <img src="/logo-mark.png?v=7" alt="Jive" style={{ height: 30, width: 'auto', filter: 'drop-shadow(0 0 6px rgba(255,46,99,.5))' }} />
@@ -1709,17 +1709,18 @@ export function App() {
           </button>
         )}
         <select value={orchPrefs.personaId} onChange={e => handlePersonaChange(e.target.value)}
-          data-testid="persona-select"
+          data-testid="persona-select" className="ws-orchestration-select"
+          aria-label="Code collaboration mode"
           title={orchPersona
-            ? `You talk to ${orchPersona.name} (on ${orchPersona.model}); it briefs the coder below`
-            : 'Off — your messages go straight to the coder'}
+            ? `Guided — ${orchPersona.name} helps shape the brief, then the coder builds it`
+            : 'Direct — your messages go straight to the coder with no orchestrator call'}
           style={{ background: orchPersona ? 'rgba(255,46,99,.12)' : '#100E14', color: '#F2ECEF',
             border: `1px solid ${orchPersona ? '#D81E4E' : '#2A2030'}`,
             borderRadius: 4, padding: '3px 6px', fontFamily: 'inherit', fontSize: 15, cursor: 'pointer' }}>
+          <option value="">Direct to coder</option>
           {(personaList.length ? personaList : orchPrefs.personaId
             ? [{ id: orchPrefs.personaId, name: orchPrefs.personaId }] : []
-          ).map(p => <option key={p.id} value={p.id}>🎭 {p.name}</option>)}
-          <option value="">No persona — coder direct</option>
+          ).map(p => <option key={p.id} value={p.id}>Guided · {p.name}</option>)}
         </select>
         <select value={role} onChange={e => handleRoleChange(e.target.value as RoleId)}
           title="Role — uses the model you assigned for write / review / plan"

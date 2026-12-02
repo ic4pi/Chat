@@ -12,6 +12,7 @@ const server=http.createServer((req,res)=>{ const u=req.url.split('?')[0];
     if(j.orchestrate){ orchN++; if(orchN===1) return sse(res,"Plan's up — building the page.\n<<<BRIEF\nGoal: a hello page\nFiles: index.html\nBRIEF>>>\n<<<PLAN\n## Build\n- [ ] Write index.html\n- [ ] Style it\n## Ship\n- [ ] Deploy\nPLAN>>>"); return sse(res,"Noted."); }
     if (/exactly NO_BRIEF/.test(String(j.systemPrompt||'')) && globalThis.__declineBrief) return sse(res,'NO_BRIEF');
     return sse(res,'File: index.html\n```html\n<!doctype html><h1>Hello</h1>\n```'); }
+  if(u==='/api/public-config'){ res.setHeader('content-type','application/json'); return res.end(JSON.stringify({personas:[{id:'nexus',name:'Nexus'}]})); }
   res.setHeader('content-type','application/json'); res.end(JSON.stringify({sandboxId:'sb1',sessionId:'sb1',ok:true,files:[],tree:[],results:[]})); }); return; }
  let f=path.join(root,u.endsWith('/')?u+'index.html':u); if(fs.existsSync(f)&&fs.statSync(f).isDirectory()) f=path.join(f,'index.html'); if(!fs.existsSync(f)){res.statusCode=404;return res.end();}
  const ext=path.extname(f); res.setHeader('content-type',{'.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png'}[ext]||'application/octet-stream'); res.end(fs.readFileSync(f)); }).listen(0);
@@ -22,6 +23,12 @@ await pg.goto('http://localhost:'+PORT+'/agent/'); await pg.waitForTimeout(3000)
 const api=[]; pg.on('request',r=>{const u=r.url(); if(u.includes('/api/')&&!/keepalive|hub\/state|models|public-config/.test(u)) api.push(r.method()+' '+u.replace('http://localhost:'+PORT+'',''));});
 await pg.locator('button:has-text("Start blank project"):visible').first().click(); await pg.waitForTimeout(2500);
 check('blank project started', api.some(x=>x.includes('init-blank')));
+const modeSelect=pg.locator('[data-testid=persona-select]:visible').first();
+check('fresh Code Space defaults to Direct to coder', await modeSelect.inputValue()==='');
+const directTa=pg.locator('[data-testid=chat-input]:visible').first();
+await directTa.fill('Create a tiny hello file directly.'); await pg.locator('button:has-text("Send"):visible').first().click(); await pg.waitForTimeout(5000);
+check('Direct mode calls the coder without an orchestrator request', calls.length>0 && calls.every(c=>!c.orch));
+await modeSelect.selectOption('nexus');
 const ta=pg.locator('[data-testid=chat-input]:visible').first();
 await ta.fill('build me a hello page'); await pg.locator('button:has-text("Send"):visible').first().click(); await pg.waitForTimeout(5000);
 const bi=pg.locator('button:has-text("Build it")').first();
@@ -48,6 +55,16 @@ const sp=pg.locator('button:has-text("Start preview"):visible, button:has-text("
 if (await sp.count()) { await sp.click(); await pg.waitForTimeout(3000); }
 check('preview start request went out', api.some(x=>x.includes('preview-start')));
 check('Settings opens', await (async()=>{ await pg.locator('button:has-text("⚙")').first().click().catch(()=>{}); await pg.waitForTimeout(500); return (await pg.locator('[role=dialog]:visible').count())>0; })());
+await pg.evaluate(()=>localStorage.setItem('workspace_orchestrator_v1', JSON.stringify({personaId:'nexus',provider:'',model:''})));
+await pg.reload(); await pg.waitForTimeout(3000);
+check('old automatic Nexus preference migrates to Direct', await pg.locator('[data-testid=persona-select]:visible').first().inputValue()==='');
+await pg.evaluate(()=>localStorage.setItem('workspace_orchestrator_v1', JSON.stringify({personaId:'nexus',provider:'',model:'',explicit:true})));
+await pg.reload(); await pg.waitForTimeout(3000);
+check('an explicitly chosen Guided Nexus preference survives reload', await pg.locator('[data-testid=persona-select]:visible').first().inputValue()==='nexus');
+await pg.setViewportSize({width:390,height:844}); await pg.waitForTimeout(500);
+check('phone collaboration picker keeps a 44px touch target', await pg.locator('[data-testid=persona-select]:visible').first().evaluate(el=>el.getBoundingClientRect().height>=44));
+check('phone Code Space keeps navigation available', await pg.locator('.mobile-tabs button:has-text("Chat"):visible').count()===1);
+check('phone Code Space has no horizontal page overflow', await pg.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
 check('no page errors', errs.length===0); if(errs.length) console.log(errs);
 console.log(fails? `${fails} FAILED`:'all code space checks passed');
 await b.close(); server.close();

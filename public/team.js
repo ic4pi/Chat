@@ -441,10 +441,54 @@ function incomingCard() {
     err);
 }
 
+function leadHistorySection(leads) {
+  if (!leads.length) return null;
+  const search = el('input', {
+    type: 'search', placeholder: 'Name, company, email, note…',
+    'aria-label': 'Search handled leads', autocomplete: 'off',
+  });
+  const status = el('select', { 'aria-label': 'Filter handled leads by status' },
+    ...[
+      ['all', 'All handled'], ['sent', 'Sent — still open'], ['won', 'Won'], ['lost', 'Lost'], ['valued', 'With a value'],
+    ].map(([value, text]) => el('option', { value, text })));
+  const count = el('p', { class: 'admin-hint lead-history-count', role: 'status' });
+  const list = el('div', { class: 'lead-history-list' });
+
+  const update = () => {
+    const q = search.value.trim().toLowerCase();
+    const filtered = leads.filter((lead) => {
+      if (status.value === 'valued' && !(Number(lead.value) > 0)) return false;
+      if (['sent', 'won', 'lost'].includes(status.value) && lead.status !== status.value) return false;
+      if (!q) return true;
+      return [lead.name, lead.company, lead.email, lead.message, lead.draft, lead.notes, lead.source]
+        .some((value) => String(value || '').toLowerCase().includes(q));
+    });
+    count.textContent = `${filtered.length} of ${leads.length} handled leads`;
+    list.replaceChildren(...(filtered.length
+      ? filtered.map(leadCard)
+      : [el('p', { class: 'admin-hint lead-history-empty', text: 'No handled leads match. Clear the search or choose another status.' })]));
+  };
+  search.addEventListener('input', update);
+  status.addEventListener('change', update);
+  update();
+
+  return el('section', { class: 'admin-section lead-history' },
+    el('h2', { text: 'Lead history' }),
+    el('p', { class: 'admin-hint', text: 'Search past replies and outcomes without disturbing anything still waiting for approval.' }),
+    el('div', { class: 'lead-filters' },
+      el('label', { class: 'lead-filter-search' }, el('span', { text: 'Search' }), search),
+      el('label', { class: 'lead-filter-status' }, el('span', { text: 'Status' }), status)),
+    count,
+    list);
+}
+
 function render() {
   const s = data.summary;
   const needs = data.leads.filter((l) => l.status === 'new' || l.status === 'drafted');
   const rest = data.leads.filter((l) => !(l.status === 'new' || l.status === 'drafted'));
+  const openPipeline = data.leads
+    .filter((l) => l.status === 'sent')
+    .reduce((sum, l) => sum + (Number(l.value) || 0), 0);
   const pauseErr = el('div', { class: 'err' });
   const pauseBtn = btn(data.control.paused ? 'Resume the team' : 'Pause everything automatic', () =>
     act(pauseBtn, pauseErr, () => api('control', { method: 'PUT', body: { paused: !data.control.paused, reason: data.control.paused ? '' : 'Paused from the Team page' } })));
@@ -464,6 +508,7 @@ function render() {
         el('div', { class: 'tile' }, el('b', { text: String(s.sent) }), el('span', { text: 'replied' })),
         el('div', { class: 'tile' }, el('b', { text: String(s.won) }), el('span', { text: 'won' })),
         el('div', { class: 'tile' }, el('b', { text: money(s.wonValue) }), el('span', { text: 'won value' })),
+        el('div', { class: `tile${openPipeline ? ' hot' : ''}` }, el('b', { text: money(openPipeline) }), el('span', { text: 'open pipeline · sent leads' })),
         el('div', { class: 'tile' }, el('b', { text: `${data.usage.posts}/${data.limits.postsPerDay}` }), el('span', { text: 'posts today' }))),
       el('div', { class: 'row' }, pauseBtn, pauseErr)),
     el('section', { class: 'admin-section' },
@@ -473,7 +518,7 @@ function render() {
     prospectSection(),
     businessSection(),
     catalogSection(),
-    rest.length ? el('section', { class: 'admin-section' }, el('h2', { text: `Handled (${rest.length})` }), rest.map(leadCard)) : null,
+    leadHistorySection(rest),
     el('section', { class: 'admin-section' },
       el('h2', { text: 'What the team did' }),
       data.activity.length
