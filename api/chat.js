@@ -9,6 +9,7 @@
 import { loadConfig } from '../lib/config.js';
 import { requestContext, visiblePersonas } from '../lib/access.js';
 import { isSeoPersona, siteContextFor } from '../lib/site-context.js';
+import { searchConsoleContextFor } from '../lib/gsc-context.js';
 import { resolveProvider, withProviderChatExtras, formatProviderError } from '../lib/providers.js';
 import { requirePaidAccess } from '../lib/model-meta.js';
 import { prepareImageMessages, hasImageParts } from '../lib/vision.js';
@@ -415,6 +416,11 @@ export default async function handler(req, res) {
     const recent = [...chatMessages].reverse().filter((m) => m.role === 'user').slice(0, 6)
       .map((m) => (typeof m.content === 'string' ? m.content : (Array.isArray(m.content) ? m.content.filter((x) => x?.type === 'text').map((x) => x.text).join(' ') : '')));
     siteBlock = await siteContextFor(recent.join('\n'), { req });
+    // The owner's own Search Console numbers, when the conversation is about search performance.
+    try {
+      const gscBlock = await searchConsoleContextFor(recent.join('\n'), { isOwner: ctx.isOwner });
+      if (gscBlock) siteBlock = [siteBlock, gscBlock].filter(Boolean).join('\n\n');
+    } catch { /* the chat goes on without it */ }
   }
   let effectiveSystemPrompt = [basePrompt, siteBlock].filter(Boolean).join('\n\n');
   if (wantWebSearch) {

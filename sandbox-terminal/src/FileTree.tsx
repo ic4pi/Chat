@@ -1,7 +1,7 @@
 /**
  * FileTree — three-zone left panel:
  *   1. Repo path input + Open button
- *   2. Collapsible directory tree (click file = add to LLM context)
+ *   2. Collapsible directory tree (click a file = view it; ○/● = pin to LLM context)
  *   3. Active context list (files currently sent to the model)
  */
 
@@ -52,11 +52,12 @@ const EXT_COLOR: Record<string, string> = {
 // TreeNode
 // ---------------------------------------------------------------------------
 
-function TreeNode({ node, depth, contextPaths, onClickFile }: {
+function TreeNode({ node, depth, contextPaths, onViewFile, onTogglePin }: {
   node: FileNode;
   depth: number;
   contextPaths: Set<string>;
-  onClickFile: (n: FileNode) => void;
+  onViewFile: (n: FileNode) => void;
+  onTogglePin: (n: FileNode) => void;
 }) {
   const [open, setOpen] = useState(depth < 2);
 
@@ -77,7 +78,7 @@ function TreeNode({ node, depth, contextPaths, onClickFile }: {
         </div>
         {open && node.children?.map(c => (
           <TreeNode key={c.path} node={c} depth={depth + 1}
-            contextPaths={contextPaths} onClickFile={onClickFile} />
+            contextPaths={contextPaths} onViewFile={onViewFile} onTogglePin={onTogglePin} />
         ))}
       </div>
     );
@@ -88,8 +89,9 @@ function TreeNode({ node, depth, contextPaths, onClickFile }: {
 
   return (
     <div
-      onClick={() => onClickFile(node)}
-      title={inCtx ? 'Pinned — click to unpin' : 'Optional: pin this file'}
+      onClick={() => onViewFile(node)}
+      data-testid="tree-file"
+      title={`View ${node.path}`}
       style={{
         display: 'flex', alignItems: 'center', gap: 5,
         padding: '2px 4px 2px 0', paddingLeft: 8 + depth * 14,
@@ -108,7 +110,16 @@ function TreeNode({ node, depth, contextPaths, onClickFile }: {
         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {node.name}
       </span>
-      {inCtx && <span style={{ fontSize: 12, color: '#FF2E63', opacity: .7 }}>●</span>}
+      <button type="button" data-testid="tree-pin"
+        onClick={e => { e.stopPropagation(); onTogglePin(node); }}
+        aria-label={inCtx ? `Unpin ${node.name} from context` : `Pin ${node.name} to context`}
+        aria-pressed={inCtx}
+        title={inCtx ? 'Pinned to the model — click to unpin' : 'Optional: pin to the model'}
+        style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: '0 6px',
+          minWidth: 24, minHeight: 24, fontFamily: 'inherit', fontSize: 14, lineHeight: 1,
+          color: inCtx ? '#FF2E63' : '#756B7B', opacity: inCtx ? 1 : .7 }}>
+        {inCtx ? '●' : '○'}
+      </button>
     </div>
   );
 }
@@ -134,6 +145,8 @@ interface Props {
   goDetail?:      string | null;
   onOpenRepo:     (path: string) => void;
   onStartBlank?:  () => void;
+  /** Open a file in the viewer. */
+  onViewFile:     (relPath: string) => void;
   onAddToContext: (relPath: string) => void;
   onRemoveFromContext: (relPath: string) => void;
   onClearContext: () => void;
@@ -142,7 +155,7 @@ interface Props {
 export function FileTree({
   repoRoot, repoUrl, tree, totalFiles, contextFiles, loading, error,
   pythonReady, pythonDetail, rustReady, rustDetail, goReady, goDetail,
-  onOpenRepo, onStartBlank, onAddToContext, onRemoveFromContext, onClearContext,
+  onOpenRepo, onStartBlank, onViewFile, onAddToContext, onRemoveFromContext, onClearContext,
 }: Props) {
   const [inputPath, setInputPath] = useState(repoUrl || repoRoot || '');
   // A project that comes back after a break (reconnected or rebuilt) puts its repo in the box.
@@ -171,10 +184,11 @@ export function FileTree({
     }
   }, [inputPath, onOpenRepo]);
 
-  const handleClick = useCallback((node: FileNode) => {
+  const handlePin = useCallback((node: FileNode) => {
     if (contextFiles.has(node.path)) onRemoveFromContext(node.path);
     else onAddToContext(node.path);
   }, [contextFiles, onAddToContext, onRemoveFromContext]);
+  const handleView = useCallback((node: FileNode) => onViewFile(node.path), [onViewFile]);
 
   const contextPaths = new Set(contextFiles.keys());
   const blankLabel = useStagedLabel(loading && pendingAction === 'blank', 'Start blank project (no clone)');
@@ -275,7 +289,7 @@ export function FileTree({
       <div style={{ flex: 1, overflowY: 'auto', padding: '4px 0' }}>
         {tree.map(node => (
           <TreeNode key={node.path} node={node} depth={0}
-            contextPaths={contextPaths} onClickFile={handleClick} />
+            contextPaths={contextPaths} onViewFile={handleView} onTogglePin={handlePin} />
         ))}
       </div>
 

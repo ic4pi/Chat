@@ -93,6 +93,8 @@ export interface RepoContextActions {
   restoreProject:  (saved: { sandboxId: string | null; repoUrl: string | null; files?: Record<string, string> }) => Promise<RestoreOutcome>;
 
   addToContext:    (relPath: string, opts?: { force?: boolean })  => Promise<void>;
+  /** Read one file's full text from the project, for viewing (not sent to the model). */
+  readFile:        (relPath: string) => Promise<string>;
   /** Inject an uploaded / pasted file into model context (not from the repo tree). */
   injectContextFile: (relPath: string, content: string) => void;
   removeFromContext: (relPath: string) => void;
@@ -344,6 +346,17 @@ export function useRepoContext(): RepoContextState & RepoContextActions {
     }
   }, [root, sandboxId, contextFiles]);
 
+  const readFile = useCallback(async (relPath: string): Promise<string> => {
+    const headers = sandboxId ? { 'X-Sandbox-Session': sandboxId } : undefined;
+    const url = sandboxId
+      ? `${API_URL}/file?path=${encodeURIComponent(relPath)}`
+      : `${API_URL}/file?root=${encodeURIComponent(root)}&path=${encodeURIComponent(relPath)}`;
+    const res = await fetch(url, { headers });
+    const data = await res.json() as { content?: string; error?: string };
+    if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+    return data.content ?? '';
+  }, [root, sandboxId]);
+
   const injectContextFile = useCallback((relPath: string, content: string) => {
     const path = relPath.startsWith('uploads/') ? relPath : `uploads/${relPath}`;
     setContextFiles(m => new Map(m).set(path, truncateForContext(content)));
@@ -446,7 +459,7 @@ export function useRepoContext(): RepoContextState & RepoContextActions {
     rustReady, rustDetail,
     goReady, goDetail, snapshot,
     openRepo, startBlankProject, restoreProject,
-    addToContext, injectContextFile, removeFromContext, clearContext,
+    addToContext, readFile, injectContextFile, removeFromContext, clearContext,
     setPendingChanges, applyChanges, clearChanges, resetProject,
   };
 }

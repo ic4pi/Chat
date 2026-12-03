@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileTree }         from './FileTree.js';
+import { FileViewer }       from './FileViewer.js';
 import { ChatPane }         from './ChatPane.js';
 import type { ChatHandle, Message }  from './ChatPane.js';
 import { DiffPanel }        from './DiffPanel.js';
@@ -484,6 +485,7 @@ export function App() {
   });
   const [fromChat] = useState(() => boot.fromChat);
   const [showHome, setShowHome] = useState(false);
+  const [viewPath, setViewPath] = useState<string | null>(null);
   const [homeList, setHomeList] = useState<StoredSession[]>(() => listSessions());
   const [sessionKey,   setSessionKey]   = useState(0);
   // Build plan: the orchestrator's checklist for this workspace session.
@@ -2142,6 +2144,7 @@ export function App() {
       goReady={repo.goReady} goDetail={repo.goDetail}
       onOpenRepo={repo.openRepo}
       onStartBlank={() => { void repo.startBlankProject(); }}
+      onViewFile={setViewPath}
       onAddToContext={repo.addToContext}
       onRemoveFromContext={repo.removeFromContext} onClearContext={repo.clearContext}
     />
@@ -2153,6 +2156,16 @@ export function App() {
       background: '#09080C', fontFamily: '"JetBrains Mono",ui-monospace,monospace',
       overflow: 'hidden' }}>
       {topbar}
+
+      {viewPath && (
+        <FileViewer
+          path={viewPath}
+          pinned={repo.contextFiles.has(viewPath)}
+          readFile={repo.readFile}
+          onTogglePin={p => { if (repo.contextFiles.has(p)) repo.removeFromContext(p); else void repo.addToContext(p); }}
+          onClose={() => setViewPath(null)}
+        />
+      )}
 
       {showHome && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'rgba(0,0,0,0.72)',
