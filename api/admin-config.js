@@ -4,12 +4,12 @@
 // Storage backend: Vercel KV. If KV isn't connected yet, both methods respond
 // with a clear 503 explaining how to connect it.
 
-import { requireAdminAuth } from '../lib/auth.js';
+import { requireOwnerOrAdmin } from '../lib/accounts.js';
 import { loadConfig, saveConfig } from '../lib/config.js';
 import { KV_ENABLED } from '../lib/kv.js';
 
 export default async function handler(req, res) {
-  if (!requireAdminAuth(req, res)) return;
+  if (!(await requireOwnerOrAdmin(req, res))) return;
 
   res.setHeader('Cache-Control', 'no-store');
 
