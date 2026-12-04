@@ -1192,6 +1192,40 @@ export function App() {
     saveProviderKeys(next);
   };
 
+  // Is the app complete? Writes the package.json / requirements.txt it was missing, and if the coder referenced
+  // files it never wrote, sends it back to write them — so Preview gets a whole app, not half of one.
+  const completenessBusy = useRef(false);
+  const ensureComplete = useCallback(async () => {
+    const sid = repo.sandboxId;
+    if (!sid || completenessBusy.current) return;
+    completenessBusy.current = true;
+    try {
+      for (let round = 0; round < 3; round++) {
+        const res = await fetch(`${API_URL}/deps-check`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Sandbox-Session': sid },
+          body: JSON.stringify({ fix: true }),
+        });
+        if (!res.ok) return;
+        const d = await res.json() as { summary?: string[]; message?: string; report?: { missingFiles?: { from: string; ref: string }[] } };
+        if (d.summary?.length) chatRef.current?.addNote(d.summary.join(' '));
+        if (!d.message) return;
+        const n = d.report?.missingFiles?.length ?? 0;
+        for (let i = 0; i < 20 && chatRef.current?.isBusy(); i++) await new Promise(r => setTimeout(r, 500));
+        chatRef.current?.addNote(`The app referenced ${n} file${n === 1 ? '' : 's'} that ${n === 1 ? 'was' : 'were'} never written — asking the coder to write ${n === 1 ? 'it' : 'them'} now.`);
+        const changes = await chatRef.current?.programmaticSend(d.message, 'retry-inject');
+        if (!changes?.length) return;
+        await repo.applyChanges(changes);
+        if (round === 2) {
+          const left = await fetch(`${API_URL}/deps-check`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sandbox-Session': sid }, body: JSON.stringify({ fix: true }) }).then(r => r.json()).catch(() => null) as { report?: { missingFiles?: { from: string; ref: string }[] } } | null;
+          const miss = left?.report?.missingFiles ?? [];
+          if (miss.length) chatRef.current?.addNote(`Still missing after 3 tries: ${miss.map(m => m.ref).join(', ')}. Ask the coder for them by name.`);
+        }
+      }
+    } catch { /* the check is a bonus: never block applying */ }
+    finally { completenessBusy.current = false; }
+  }, [repo]);
+
   const handleApply = useCallback(async (files?: PendingChange[]) => {
     setApplying(true);
     try {
@@ -1199,6 +1233,7 @@ export function App() {
       setApplyResults(results);
       setAppliedPaths(new Set(results.filter(r => r.ok).map(r => r.path)));
       if (results.some(r => r.ok) && repo.sandboxId) {
+        await ensureComplete();
         // First successful write: start Preview (auto-detects html vs npm)
         // and switch the right pane so you see the app, not the terminal.
         setPreviewKick(k => k + 1);
@@ -1210,7 +1245,7 @@ export function App() {
       }
       return results;
     } finally { setApplying(false); }
-  }, [repo]);
+  }, [repo, ensureComplete]);
 
   // ── Compare: the persona's brief to two coders, and the chosen version back ──
   // Compare needs a sandbox for its two previews and file writes: open one as the panel opens,
