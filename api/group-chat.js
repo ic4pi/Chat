@@ -18,8 +18,8 @@
 
 import { loadConfig } from '../lib/config.js';
 import { requestContext, visiblePersonas } from '../lib/access.js';
-import { isSeoPersona, siteContextFor } from '../lib/site-context.js';
-import { searchConsoleContextFor } from '../lib/gsc-context.js';
+import { isSeoPersona } from '../lib/site-context.js';
+import { seoGroundingFor } from '../lib/seo-grounding.js';
 import { fetchWithModelFallback } from '../lib/model-health.js';
 import { resolveProvider, withProviderChatExtras } from '../lib/providers.js';
 import { requirePaidAccess } from '../lib/model-meta.js';
@@ -454,13 +454,8 @@ export default async function handler(req, res) {
     let siteBlock = '';
     if (personas.some((p) => isSeoPersona(p.id))) {
       const recentUser = [...history].reverse().filter((m) => m.role === 'user').slice(0, 6).map((m) => String(m.content || ''));
-      const seoText = [recentUser.join('\n'), topicText].join('\n');
-      siteBlock = await siteContextFor(seoText, { req });
-      // The owner's own Search Console numbers, when the conversation is about search performance.
-      try {
-        const gscBlock = await searchConsoleContextFor(seoText, { isOwner: ctx.isOwner });
-        if (gscBlock) siteBlock = [siteBlock, gscBlock].filter(Boolean).join('\n\n');
-      } catch { /* the round goes on without it */ }
+      // The site audit, the owner's Search Console numbers for that site, and the owner's projects by name.
+      siteBlock = await seoGroundingFor([recentUser.join('\n'), topicText].join('\n'), { req, isOwner: ctx.isOwner });
     }
 
     const isOrchestrated = mode === 'orchestrated';

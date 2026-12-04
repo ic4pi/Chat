@@ -135,6 +135,9 @@ function businessSection() {
     ? 'One show per line, with the real details. e.g.\nFri Dec 12 — 8pm — The Laugh Room, Austin — tickets: example.com/tix'
     : 'One offer per line, with the price and what is included. e.g.\nStarter website — $900 — 5 pages, mobile, live in 2 weeks\nMonthly content — $600/mo — 12 posts + 1 email' });
   offers.value = b.offers || '';
+  // This project's own website. The SEO team uses it when you talk about the project without pasting a link, and Search Console is matched to it.
+  const siteUrl = el('input', { type: 'text', placeholder: 'e.g. example.com (leave blank until the site is live)', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Website address' });
+  siteUrl.value = b.siteUrl || '';
   // Which model writes for this brand. Blank = the default for its kind. Any model id works, including a fine-tuned one on a listed provider.
   const wProv = el('select', { 'aria-label': 'Writer provider' }, el('option', { value: '', text: 'Default for this brand' }), ...WRITER_PROVIDERS.map(([v, t]) => el('option', { value: v, text: t })));
   const wList = el('datalist', { id: 'writerModels' });
@@ -151,7 +154,7 @@ function businessSection() {
     } catch { /* typing the id by hand still works */ }
   };
   wProv.addEventListener('change', fillModels); fillModels();
-  const body = () => ({ profile: profile.value, offers: offers.value, writerProvider: wProv.value, writerModel: wProv.value ? wModel.value : '' });
+  const body = () => ({ profile: profile.value, offers: offers.value, siteUrl: siteUrl.value, writerProvider: wProv.value, writerModel: wProv.value ? wModel.value : '' });
   const save = btn('Save', () => act(save, err, () => api('business', { method: 'PUT', body: body() })), 'text-btn primary');
   const discuss = brand === 'semantiq' ? btn('Have the team discuss it now', () => act(discuss, err, async () => {
     await api('business', { method: 'PUT', body: body() });
@@ -163,6 +166,8 @@ function businessSection() {
     brand === 'semantiq'
       ? el('p', { class: 'admin-hint', text: 'Every team persona (Vera, Dez, Nia, Priya, Marcus, Cole…) reads this in every chat, the autoposter reads it for every post, the comment replies read it, and Marcus quotes only the offers and prices below. Edit it and save.' })
       : el('p', { class: 'admin-hint', text: `Autoposts for accounts set to ${b.brandName} read this${b.parentName ? ` (and ${b.parentName}'s profile)` : ''}. ${kind === 'comedy' ? 'Posts are written to grow the audience and fill seats — add real show dates and ticket links below and they will be promoted; nothing is invented.' : 'Posts are written to win clients for this brand.'}` }),
+    el('div', { class: 'field' }, el('label', { text: 'Website' }), siteUrl,
+      el('p', { class: 'admin-hint', text: `The SEO team looks at this site when you talk about ${b.brandName || 'this brand'} by name, without pasting a link, and reads its Search Console numbers once the site is connected there. Each project keeps its own site.` })),
     el('div', { class: 'field' }, el('label', { text: 'About the brand' }), profile),
     el('div', { class: 'field' }, el('label', { text: kind === 'comedy' ? 'Upcoming shows (dates, venues, ticket links)' : 'Offers and prices (what we sell)' }), offers),
     el('div', { class: 'field' }, el('label', { text: 'Writer model — what writes this brand\'s posts' }),

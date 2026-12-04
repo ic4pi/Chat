@@ -19,6 +19,9 @@ interface Props {
   onClose: () => void;
   status: ClawStatus | null;
   statusError: string;
+  /** Guided persona that prepares approval cards; empty means Direct mode. */
+  guidedBy: string;
+  onEnableGuided: () => void;
   onRefresh: () => void;
   pending: ClawPending | null;
   onRun: () => void;
@@ -84,7 +87,7 @@ function SaveWorkflow({ actions, onSave, label, defaultName = '' }: { actions: C
 }
 
 export function ClawPanel(p: Props) {
-  const { open, onClose, status, statusError, onRefresh, pending, onRun, onDecline, run, onStop, onDismissRun,
+  const { open, onClose, status, statusError, guidedBy, onEnableGuided, onRefresh, pending, onRun, onDecline, run, onStop, onDismissRun,
     workflows, onSaveWorkflow, onRunWorkflow, onSetAutoRun, onDeleteWorkflow, onSuggest } = p;
   const [code, setCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [codeError, setCodeError] = useState('');
@@ -109,7 +112,8 @@ export function ClawPanel(p: Props) {
         style={{ width: 'min(460px, 100vw)', height: '100%', background: 'var(--surface)',
           borderLeft: '1px solid var(--border)', overflowY: 'auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 20px',
-          borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 1 }}>
+          paddingTop: 'max(14px, env(safe-area-inset-top))', borderBottom: '1px solid var(--border)',
+          position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 1 }}>
           <strong style={{ fontSize: 16, color: 'var(--text)' }}>Dr Claw · your computer</strong>
           <button type="button" className="ws-btn" onClick={onClose} aria-label="Close Dr Claw"
             style={{ background: 'transparent', color: 'var(--text-muted)', border: '1px solid var(--border)',
@@ -122,6 +126,18 @@ export function ClawPanel(p: Props) {
           <button type="button" className="ws-btn" onClick={onRefresh} style={{ ...btn(), marginLeft: 8, padding: '2px 8px', fontSize: 12 }}>Refresh</button>
           {statusError && <div style={{ color: '#FB7185', fontSize: 12, marginTop: 4 }}>{statusError}</div>}
         </div>
+
+        <section data-testid="claw-mode" style={{ padding: '12px 20px', borderBottom: '1px solid var(--border)',
+          background: 'var(--bg)', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+          {guidedBy ? (
+            <><strong style={{ color: 'var(--text)' }}>Guided · {guidedBy}</strong> prepares your Dr Claw plans. You still approve every run.</>
+          ) : (
+            <>
+              <div style={{ marginBottom: 8 }}>Dr Claw needs Guided mode to turn your request into an approval card. Ordinary coding can stay Direct.</div>
+              <button type="button" className="ws-btn" onClick={onEnableGuided} style={btn(true)}>Turn on Guided</button>
+            </>
+          )}
+        </section>
 
         {pending && !run && (
           <section data-testid="claw-card" style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
