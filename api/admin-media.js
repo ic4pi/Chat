@@ -5,14 +5,14 @@
 // the service-role client already used to upload these files in the first
 // place (see lib/hub.js's storeMediaAsset).
 
-import { requireAdminAuth } from '../lib/auth.js';
+import { requireOwnerOrAdmin } from '../lib/accounts.js';
 import { db, MEDIA_BUCKET, HUB_ENABLED } from '../lib/hub.js';
 
 const FOLDERS = ['video', 'image'];
 const DEFAULT_LIMIT = 40;
 
 export default async function handler(req, res) {
-  if (!requireAdminAuth(req, res)) return;
+  if (!(await requireOwnerOrAdmin(req, res))) return;
 
   res.setHeader('Cache-Control', 'no-store');
 

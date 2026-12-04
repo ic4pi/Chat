@@ -6,11 +6,11 @@
 //   GET    /api/admin-memory                → list recent facts (all owners)
 //   GET    /api/admin-memory?q=punch        → list facts whose content matches
 //   DELETE /api/admin-memory?id=<uuid>      → delete one fact by id
-import { requireAdminAuth } from '../lib/auth.js';
+import { requireOwnerOrAdmin } from '../lib/accounts.js';
 import { db, HUB_ENABLED } from '../lib/hub.js';
 
 export default async function handler(req, res) {
-  if (!requireAdminAuth(req, res)) return;
+  if (!(await requireOwnerOrAdmin(req, res))) return;
   res.setHeader('Cache-Control', 'no-store');
 
   if (!HUB_ENABLED) {

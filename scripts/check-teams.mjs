@@ -2,7 +2,7 @@
 // never reach another. Runs the real store and route on an in-memory fake database.
 import assert from 'node:assert/strict';
 import { makeFakeDb } from './lib/fake-db.mjs';
-import { sanitizeCatalog, DEFAULT_CATALOG, catalogPersonaIds, MAX_CATALOG_TEAMS } from '../lib/catalog.js';
+import { sanitizeCatalog, DEFAULT_CATALOG, STARTER_TEAMS, catalogPersonaIds, MAX_CATALOG_TEAMS } from '../lib/catalog.js';
 import { makeRequestContext, visiblePersonas, BUILTIN_PERSONA_IDS, isAdminSecret } from '../lib/access.js';
 import { makeTeams, MAX_TEAMS } from '../lib/teams.js';
 import { makeTeamsRoute } from '../lib/teams-route.js';
@@ -13,12 +13,12 @@ process.env.ADMIN_PASSWORD = 'adminpw';
 
 // --- the catalog
 const ids = (t) => t.personaIds;
-assert.ok(DEFAULT_CATALOG.teams.some((t) => t.id === 'marketing' && ids(t).includes('agency-closer')));
-assert.ok(DEFAULT_CATALOG.teams.some((t) => t.id === 'security' && ids(t).includes('sec-recon')));
-assert.ok(![...catalogPersonaIds(DEFAULT_CATALOG)].some((id) => /swear|capi/i.test(id)), 'the Swear Jar team is not offered');
+assert.ok(STARTER_TEAMS.some((t) => t.id === 'marketing' && ids(t).includes('agency-closer')));
+assert.ok(STARTER_TEAMS.some((t) => t.id === 'security' && ids(t).includes('sec-recon')));
+assert.ok(![...catalogPersonaIds({ teams: STARTER_TEAMS })].some((id) => /swear|capi/i.test(id)), 'the Swear Jar team is not offered');
 
 // the SEO team: six personas that exist in code, are offered in the catalog, and are visible to a stranger
-const seo = DEFAULT_CATALOG.teams.find((t) => t.id === 'seo');
+const seo = STARTER_TEAMS.find((t) => t.id === 'seo');
 assert.ok(seo && seo.personaIds.length === 6, 'an SEO team of six is offered');
 const seeded = new Map(SEEDED_PERSONAS.map((p) => [p.id, p]));
 assert.equal(seeded.size, SEEDED_PERSONAS.length, 'seeded persona ids are unique');
@@ -34,8 +34,10 @@ for (const id of seo.personaIds) {
   const cfg = await loadConfig();   // no KV in the tests: the code defaults
   for (const id of seo.personaIds) assert.ok(cfg.personas.some((p) => p.id === id && p.builtin === false), `${id} is in the loaded config`);
   assert.deepEqual(cfg.personas.slice(0, 3).map((p) => p.id), ['nexus', 'plain', 'juno'], 'built-ins stay first');
-  const stranger = visiblePersonas(cfg, { isOwner: false, catalogIds: catalogPersonaIds(DEFAULT_CATALOG) }).map((p) => p.id);
-  for (const id of seo.personaIds) assert.ok(stranger.includes(id), `${id} is usable by any account`);
+  const stranger = visiblePersonas(cfg, { isOwner: false, catalogIds: catalogPersonaIds({ teams: STARTER_TEAMS }) }).map((p) => p.id);
+  for (const id of seo.personaIds) assert.ok(stranger.includes(id), `${id} is usable once the owner offers the team`);
+  const byDefault = visiblePersonas(cfg, { isOwner: false, catalogIds: catalogPersonaIds(DEFAULT_CATALOG) }).map((p) => p.id);
+  assert.deepEqual(byDefault, ['nexus', 'plain', 'juno'], 'by default another account sees only the built-ins, none of the owner\'s personas');
 }
 
 const messy = sanitizeCatalog({ teams: [

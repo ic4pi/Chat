@@ -10,6 +10,8 @@
 // to be served without auth. The persona and master-prompt data live in
 // localStorage on the client, so this endpoint only gates the *editor UI*.
 
+import { isOwnerSession } from '../lib/accounts.js';
+
 const ADMIN_HTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -310,6 +312,13 @@ function safeEqual(a, b) {
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).send('Method not allowed');
+  }
+
+  // The owner's account (signed in at /login) opens the admin without the browser's Basic-auth prompt.
+  if (await isOwnerSession(req)) {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).send(ADMIN_HTML);
   }
 
   const user = process.env.ADMIN_USERNAME;
