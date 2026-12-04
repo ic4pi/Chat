@@ -88,6 +88,10 @@
       "destination": "/api/sandbox/keepalive"
     },
     {
+      "source": "/api/deps-check",
+      "destination": "/api/sandbox/deps-check"
+    },
+    {
       "source": "/api/hub/initiate",
       "destination": "/api/hub/[route]?route=initiate"
     },
