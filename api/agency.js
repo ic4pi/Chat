@@ -26,7 +26,7 @@ import { PROVIDER_IDS } from '../lib/providers.js';
 import { BRANDS, DEFAULT_BRAND, normalizeBrandId, isBrandId } from '../lib/brands.js';
 import { agency, limits } from '../lib/agency-control.js';
 import { leads, validateLeadInput, withinRate } from '../lib/leads.js';
-import { checkSite, reportText } from '../lib/site-check.js';
+import { checkSite, reportText, normalizeUrl } from '../lib/site-check.js';
 import { auditSite, auditText } from '../lib/seo-audit.js';
 import { draftLead, sendLead, notifyNewLead, emailAccount, envEmailAccount, teamActivity } from '../lib/lead-ops.js';
 import { KV_ENABLED } from '../lib/kv.js';
@@ -180,7 +180,17 @@ export default async function handler(req, res) {
         if (model && !PROVIDER_IDS.includes(provider)) return res.status(400).json({ error: 'Pick the provider that serves that model.' });
         writer = { provider: model ? provider : '', model };
       }
-      return res.status(200).json(await saveProfile(body.profile, body.offers, brand, writer));
+      // The brand's website: empty clears it; anything else must be a public web address, stored as its origin.
+      let siteUrl;
+      if (body.siteUrl !== undefined) {
+        const raw = String(body.siteUrl || '').trim();
+        if (!raw) siteUrl = '';
+        else {
+          try { siteUrl = new URL(normalizeUrl(raw)).origin; }
+          catch (err) { return res.status(400).json({ error: err.message || 'That does not look like a website address.' }); }
+        }
+      }
+      return res.status(200).json(await saveProfile(body.profile, body.offers, brand, writer, siteUrl));
     }
     if (op === 'discuss' && req.method === 'POST') {
       if (brand !== DEFAULT_BRAND) return res.status(400).json({ error: 'The team discussion is only built for Semantiq so far.' });
