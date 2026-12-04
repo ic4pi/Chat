@@ -71,8 +71,8 @@ const b = await pw.chromium.launch({ executablePath: process.env.CHROMIUM_PATH |
 const pg = await (await b.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
 const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
 await pg.goto(`${ORIGIN}/agent/`); await pg.waitForTimeout(2500);
-// Guided orchestration is intentional in this flow; fresh Code Spaces default to Direct.
-await pg.locator('[data-testid=persona-select]:visible').first().selectOption('nexus');
+// Start exactly where a fresh user starts: Direct, with no manual Guided setup.
+ok('a fresh Code Space still starts Direct', await pg.locator('[data-testid=persona-select]:visible').first().inputValue() === '');
 
 const panel = () => pg.locator('[role=dialog][aria-label="Dr Claw"]');
 const chatSend = async (text) => { const ta = pg.locator('[data-testid=chat-input]:visible').first(); await ta.fill(text); await ta.press('Control+Enter'); };
@@ -81,6 +81,8 @@ const waitFor = async (fn, ms = 15000) => { const t0 = Date.now(); while (Date.n
 // ── set up: panel, offline, pairing from the UI, helper online ───────────
 await pg.locator('[data-testid=claw-open]').click();
 ok('the Claw panel opens from the toolbar', await panel().isVisible());
+ok('opening Dr Claw explicitly enables Guided mode', await pg.locator('[data-testid=persona-select]:visible').first().inputValue() === 'nexus');
+ok('the panel explains which guide prepares its plans', /Guided · Nexus/.test(await pg.locator('[data-testid=claw-mode]').innerText()));
 ok('before pairing the helper shows as not running', /not running/.test(await pg.locator('[data-testid=claw-status]').innerText()));
 await pg.locator('[data-testid=claw-code]').click();
 await waitFor(async () => (await pg.locator('[data-testid=claw-code-value]').count()) > 0);
@@ -215,7 +217,23 @@ helper.kill(); await sleep(300);
 const online = await waitFor(async () => { await pg.locator('[data-testid=claw-open]').click().catch(() => {}); return /not running/.test(await pg.locator('[data-testid=claw-status]').innerText().catch(() => '')); }, 40000);
 ok('when the helper stops, the panel says so', online);
 await pg.keyboard.press('Escape'); await pg.locator('[aria-label="Close Dr Claw"]').click().catch(() => {});
-ok('no page errors', errs.length === 0); if (errs.length) console.log(errs);
+
+// A separate fresh phone context: opening Claw must do the same Direct → Guided
+// handoff, fit the screen, and keep its controls touchable.
+const mobile = await (await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
+const mobileErrs = []; mobile.on('pageerror', (e) => mobileErrs.push(e.message));
+await mobile.goto(`${ORIGIN}/agent/`); await mobile.waitForTimeout(2500);
+ok('a fresh phone Code Space also starts Direct', await mobile.locator('[data-testid=persona-select]:visible').first().inputValue() === '');
+await mobile.locator('[data-testid=claw-open]').click();
+ok('phone Dr Claw opens with Guided enabled', await mobile.locator('[data-testid=persona-select]:visible').first().inputValue() === 'nexus'
+  && /Guided · Nexus/.test(await mobile.locator('[data-testid=claw-mode]').innerText()));
+const closeBox = await mobile.locator('[aria-label="Close Dr Claw"]').boundingBox();
+const refreshBox = await mobile.locator('[data-testid=claw-status] button').boundingBox();
+// Mobile Chromium can report a 44 CSS-pixel target as 43.9 after viewport scaling.
+ok('phone Claw controls retain 44px touch targets', !!closeBox && Math.round(closeBox.width) >= 44 && Math.round(closeBox.height) >= 44
+  && !!refreshBox && Math.round(refreshBox.height) >= 44);
+ok('phone Claw has no horizontal page overflow', await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+ok('no page errors', errs.length === 0 && mobileErrs.length === 0); if (errs.length || mobileErrs.length) console.log([...errs, ...mobileErrs]);
 
 await b.close(); server.close();
 try { execSync("pkill -x sleep || true", { stdio: 'ignore' }); } catch {}

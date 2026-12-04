@@ -931,6 +931,23 @@ export function App() {
     });
   };
 
+  // Dr Claw plans come from the Guided orchestrator. Opening Claw is the user's
+  // explicit opt-in; fresh coding sessions otherwise remain Direct.
+  const enableClawGuidance = useCallback(() => {
+    setOrchPrefs(prev => {
+      if (prev.personaId) return prev;
+      const guide = personaList.find(p => p.id === 'nexus') ?? personaList[0];
+      const next = { ...prev, personaId: guide?.id || 'nexus' };
+      saveOrchestratorPrefs(next);
+      return next;
+    });
+  }, [personaList]);
+
+  const openClaw = useCallback(() => {
+    enableClawGuidance();
+    setShowClaw(true);
+  }, [enableClawGuidance]);
+
   const orchPersona = orchPrefs.personaId
     ? {
         id: orchPrefs.personaId,
@@ -1838,8 +1855,8 @@ export function App() {
             cursor: 'pointer', fontSize: 13, marginLeft: 'auto' }}>
           ☑{(() => { const p = parsePlan(buildPlan); return p.total ? ` ${p.done}/${p.total}` : ''; })()}
         </button>
-        <button type="button" className="ws-btn" data-testid="claw-open" onClick={() => setShowClaw(true)}
-          title="Dr Claw — steps you approve, run on your computer by the helper"
+        <button type="button" className="ws-btn" data-testid="claw-open" onClick={openClaw}
+          title="Dr Claw — opens Guided mode if needed, then prepares steps you approve for your computer"
           aria-haspopup="dialog" aria-expanded={showClaw}
           style={{ background: 'var(--surface-2)', color: clawPending ? 'var(--accent)' : 'var(--text-muted)',
             border: `1px solid ${clawPending ? 'var(--accent)' : 'var(--border)'}`, borderRadius: 'var(--radius)',
@@ -1868,6 +1885,7 @@ export function App() {
         </button>
       </div>
       <ClawPanel open={showClaw} onClose={() => setShowClaw(false)} status={clawState} statusError={clawStatusErr}
+        guidedBy={orchPersona?.name || ''} onEnableGuided={enableClawGuidance}
         onRefresh={() => { void refreshClaw(); }} pending={clawPending} onRun={() => { void runClaw(); }}
         onDecline={declineClaw} run={clawRun} onStop={stopClaw} onDismissRun={() => { setClawRun(null); setShowClaw(false); }}
         workflows={clawWorkflows} onSaveWorkflow={saveClawWorkflow}
