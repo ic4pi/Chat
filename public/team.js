@@ -496,7 +496,7 @@ function render() {
     .reduce((sum, l) => sum + (Number(l.value) || 0), 0);
   const pauseErr = el('div', { class: 'err' });
   const pauseBtn = btn(data.control.paused ? 'Resume the team' : 'Pause everything automatic', () =>
-    act(pauseBtn, pauseErr, () => api('control', { method: 'PUT', body: { paused: !data.control.paused, reason: data.control.paused ? '' : 'Paused from the Team page' } })));
+    act(pauseBtn, pauseErr, () => api('control', { method: 'PUT', body: { paused: !data.control.paused, reason: data.control.paused ? '' : 'Paused from the Agency page' } })));
 
   show(
     incomingCard(),
@@ -593,6 +593,6 @@ async function load() {
     }
     render();
   }
-  catch (err) { root.replaceChildren(el('div', { class: 'banner', text: `Could not load the Team page: ${err.message}` })); }
+  catch (err) { root.replaceChildren(el('div', { class: 'banner', text: `Could not load the Agency page: ${err.message}` })); }
 }
 load();

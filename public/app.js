@@ -1872,6 +1872,11 @@ async function fetchPersonas() {
     if (Array.isArray(data.socialAccounts)) {
       socialAccounts = data.socialAccounts;
     }
+    // The agency (leads, posting, approvals) is the owner's: other accounts are not shown it.
+    if (data.isOwner === false) {
+      for (const id of ['navTeam', 'teamLink']) document.getElementById(id)?.classList.add('hidden');
+      document.querySelector('[data-handoff="team"]')?.classList.add('hidden');
+    }
   } catch (err) {
     console.warn('Failed to fetch personas from server:', err);
   }
@@ -8192,4 +8197,18 @@ document.querySelectorAll('.sheet-scrim').forEach((scrim) => {
     dst.textContent = src.textContent;
     dst.classList.toggle('hidden', src.classList.contains('hidden'));
   }).observe(src, { childList: true, attributes: true, attributeFilter: ['class'] });
+})();
+
+// Sign in / Account: the entry to the login page, labelled with who is signed in.
+(async () => {
+  try {
+    const res = await fetch('/api/auth?op=me', { credentials: 'same-origin' });
+    if (!res.ok) return;
+    const me = await res.json();
+    if (!me.loggedIn) return;
+    const label = document.querySelector('#navAccount .mn-label');
+    if (label) label.textContent = 'Account';
+    const foot = document.getElementById('accountLink');
+    if (foot) foot.textContent = `Account (${me.email})`;
+  } catch { /* the link still goes to /login */ }
 })();

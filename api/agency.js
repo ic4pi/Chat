@@ -42,7 +42,7 @@ const PAGE = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Team — Jive</title>
+<title>Agency — Jive</title>
 <meta name="theme-color" content="#000000" />
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="stylesheet" href="/styles.css" />
@@ -51,7 +51,7 @@ const PAGE = `<!DOCTYPE html>
 </head>
 <body class="admin-body team-body">
 <header class="admin-topbar">
-  <h1>Team</h1>
+  <h1>Agency</h1>
   <div class="admin-topbar-actions">
     <a class="text-btn" href="/">Chat →</a>
     <a class="text-btn" href="/login">Account →</a>

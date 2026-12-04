@@ -41,6 +41,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       personas,
       socialAccounts,
+      isOwner: !!ctx.isOwner,
       hasMasterPrompt: !!config.masterPrompt,
       storage: config._source,
     });
