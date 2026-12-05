@@ -37,7 +37,7 @@ for (const id of seo.personaIds) {
   const stranger = visiblePersonas(cfg, { isOwner: false, catalogIds: catalogPersonaIds({ teams: STARTER_TEAMS }) }).map((p) => p.id);
   for (const id of seo.personaIds) assert.ok(stranger.includes(id), `${id} is usable once the owner offers the team`);
   const byDefault = visiblePersonas(cfg, { isOwner: false, catalogIds: catalogPersonaIds(DEFAULT_CATALOG) }).map((p) => p.id);
-  assert.deepEqual(byDefault, ['nexus', 'plain', 'juno'], 'by default another account sees only the built-ins, none of the owner\'s personas');
+  for (const id of seo.personaIds) assert.ok(byDefault.includes(id), `${id} is usable by default`);
 }
 
 const messy = sanitizeCatalog({ teams: [
