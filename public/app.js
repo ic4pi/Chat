@@ -82,8 +82,8 @@ const PROVIDER_FALLBACKS = {
     { id: 'llama3.1-8b', name: 'Llama 3.1 8B' },
   ],
   groq: [
-    { id: 'llama-3.3-70b-versatile', name: 'Llama 3.3 70B Versatile' },
-    { id: 'llama-3.1-8b-instant', name: 'Llama 3.1 8B Instant' },
+    { id: 'openai/gpt-oss-120b', name: 'GPT OSS 120B' },
+    { id: 'qwen/qwen3.6-27b', name: 'Qwen3.6 27B' },
     { id: 'openai/gpt-oss-120b', name: 'GPT OSS 120B' },
     { id: 'openai/gpt-oss-20b', name: 'GPT OSS 20B' },
     { id: 'qwen/qwen3.6-27b', name: 'Qwen3.6 27B' },
@@ -125,7 +125,7 @@ const DEFAULT_MODELS = {
   venice: 'venice-uncensored-1-2',
   openrouter: 'nvidia/nemotron-3-super-120b-a12b:free',
   cerebras: 'gpt-oss-120b',
-  groq: 'llama-3.3-70b-versatile',
+  groq: 'openai/gpt-oss-120b',
   xai: 'grok-4',
   nvidia: 'meta/llama-3.3-70b-instruct',
 };
