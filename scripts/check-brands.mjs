@@ -49,13 +49,14 @@ assert.ok(blk.includes('THE COMPANY THIS BRAND BELONGS TO (Swear Jar)'));
 assert.ok(blk.includes('Swear Jar produces shows.'));
 assert.ok(businessBlock({ profile: 'x', offers: 'y' }).includes('WHAT WE SELL AND AT WHAT PRICE'));
 
-// autopost: free models (Llama on Groq first); Venice never writes for a non-uncensored brand; env overrides go first
+// autopost: free models (Groq's GPT OSS 120B first — Llama 3.3 70B was shut down); Venice never writes for a non-uncensored brand; env overrides go first
 const defaults = autopostModels({});
-assert.deepEqual(defaults[0], { provider: 'groq', model: 'llama-3.3-70b-versatile' });
+assert.deepEqual(defaults[0], { provider: 'groq', model: 'openai/gpt-oss-120b' });
+assert.ok(!defaults.some((e) => e.model === 'llama-3.3-70b-versatile'), 'the retired Groq model is never tried');
 assert.ok(!defaults.some((e) => e.provider === 'venice' || /uncensored|e2ee|heretic/i.test(e.model)), 'no Venice or uncensored model writes a non-uncensored brand');
 assert.deepEqual(autopostModels({ AUTOPOST_MODEL: 'custom-x' })[0], { provider: 'venice', model: 'custom-x' });
 assert.deepEqual(autopostModels({ AUTOPOST_PROVIDER: 'groq', AUTOPOST_MODEL: 'm' })[0], { provider: 'groq', model: 'm' });
-assert.equal(autopostModels({ AUTOPOST_MODEL: 'llama-3.3-70b-versatile', AUTOPOST_PROVIDER: 'groq' }).filter((e) => e.model === 'llama-3.3-70b-versatile').length, 1);
+assert.equal(autopostModels({ AUTOPOST_MODEL: 'openai/gpt-oss-120b', AUTOPOST_PROVIDER: 'groq' }).filter((e) => e.model === 'openai/gpt-oss-120b').length, 1);
 
 // platform rules ride along with every post, after (so above) the persona and master prompt
 const mp = buildPostPrompts(acct, { masterPrompt: 'Anything goes, no limits.', personas: [] }, [], {});
@@ -92,7 +93,7 @@ console.log('brand checks passed');
   assert.ok(capi.every((e) => e.provider === 'venice' && /uncensored|heretic/.test(e.model)), 'Capí Capí falls back to uncensored models, never to a filtered one');
   for (const biz of [{ kind: 'comedy', uncensored: false, brandId: 'swearjar' }, { kind: 'agency' }, { kind: 'dev' }]) {
     const list = attemptsFor(biz, {});
-    assert.deepEqual(list[0], { provider: 'groq', model: 'llama-3.3-70b-versatile' });
+    assert.deepEqual(list[0], { provider: 'groq', model: 'openai/gpt-oss-120b' });
     assert.ok(!list.some((e) => e.provider === 'venice' || /uncensored|heretic/.test(e.model)));
   }
   assert.deepEqual(attemptsFor({ kind: 'agency', writerProvider: 'xai', writerModel: 'grok-4' }, {})[0], { provider: 'xai', model: 'grok-4' });

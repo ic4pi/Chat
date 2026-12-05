@@ -190,7 +190,7 @@ export const MODEL_PACKAGES = [
         free: free(['meta-llama/llama-3.3-70b-instruct:free'], 'Llama 3.3 70B', 'Meta’s flagship open model.'),
         paid: [
           paid('openrouter', ['meta-llama/llama-3.3-70b-instruct'], 'Llama 3.3 70B', 'No rate limit.'),
-          paid('groq', ['llama-3.3-70b-versatile'], 'Llama 3.3 70B', 'Groq speed.'),
+          paid('groq', ['openai/gpt-oss-120b'], 'GPT OSS 120B', 'Groq speed.'),
         ],
       },
       {
