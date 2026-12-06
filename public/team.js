@@ -133,6 +133,8 @@ function businessSection() {
   profile.value = b.profile || '';
   const offers = el('textarea', { rows: '6', spellcheck: 'false', placeholder: kind === 'comedy'
     ? 'One show per line, with the real details. e.g.\nFri Dec 12 — 8pm — The Laugh Room, Austin — tickets: example.com/tix'
+    : kind === 'mystic'
+    ? 'One reading or link per line, with the real price. e.g.\nCeltic Cross Reading — 60 min over Zoom — $111 — book at example.com/apothecary'
     : 'One offer per line, with the price and what is included. e.g.\nStarter website — $900 — 5 pages, mobile, live in 2 weeks\nMonthly content — $600/mo — 12 posts + 1 email' });
   offers.value = b.offers || '';
   // This project's own website. The SEO team uses it when you talk about the project without pasting a link, and Search Console is matched to it.
@@ -165,11 +167,11 @@ function businessSection() {
     el('div', { class: 'field' }, el('label', { text: 'Brand (each has its own profile, offers, accounts and voice)' }), switcher),
     brand === 'semantiq'
       ? el('p', { class: 'admin-hint', text: 'Every team persona (Vera, Dez, Nia, Priya, Marcus, Cole…) reads this in every chat, the autoposter reads it for every post, the comment replies read it, and Marcus quotes only the offers and prices below. Edit it and save.' })
-      : el('p', { class: 'admin-hint', text: `Autoposts for accounts set to ${b.brandName} read this${b.parentName ? ` (and ${b.parentName}'s profile)` : ''}. ${kind === 'comedy' ? 'Posts are written to grow the audience and fill seats — add real show dates and ticket links below and they will be promoted; nothing is invented.' : 'Posts are written to win clients for this brand.'}` }),
+      : el('p', { class: 'admin-hint', text: `Autoposts for accounts set to ${b.brandName} read this${b.parentName ? ` (and ${b.parentName}'s profile)` : ''}. ${kind === 'comedy' ? 'Posts are written to grow the audience and fill seats — add real show dates and ticket links below and they will be promoted; nothing is invented.' : kind === 'mystic' ? 'Posts teach from the Grimoire and send people to the masterclasses, the free letters or a live reading. Readings are only promoted with the details and prices you list below.' : 'Posts are written to win clients for this brand.'}` }),
     el('div', { class: 'field' }, el('label', { text: 'Website' }), siteUrl,
       el('p', { class: 'admin-hint', text: `The SEO team looks at this site when you talk about ${b.brandName || 'this brand'} by name, without pasting a link, and reads its Search Console numbers once the site is connected there. Each project keeps its own site.` })),
     el('div', { class: 'field' }, el('label', { text: 'About the brand' }), profile),
-    el('div', { class: 'field' }, el('label', { text: kind === 'comedy' ? 'Upcoming shows (dates, venues, ticket links)' : 'Offers and prices (what we sell)' }), offers),
+    el('div', { class: 'field' }, el('label', { text: kind === 'comedy' ? 'Upcoming shows (dates, venues, ticket links)' : kind === 'mystic' ? 'Readings, letters and links (with real prices)' : 'Offers and prices (what we sell)' }), offers),
     el('div', { class: 'field' }, el('label', { text: 'Writer model — what writes this brand\'s posts' }),
       el('div', { class: 'row' }, wProv, wModel), wList,
       el('p', { class: 'admin-hint', text: b.uncensored

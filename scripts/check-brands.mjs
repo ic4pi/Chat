@@ -7,7 +7,7 @@ import { attemptsFor, resolveAttempts } from '../lib/safe-complete.js';
 import { inferFree } from '../lib/model-meta.js';
 import { BRANDS, brandById, normalizeBrandId, brandGoal } from '../lib/brands.js';
 
-assert.deepEqual(BRANDS.map((b) => b.id), ['semantiq', 'swearjar', 'capicapi', 'ic4pi']);
+assert.deepEqual(BRANDS.map((b) => b.id), ['semantiq', 'swearjar', 'capicapi', 'ic4pi', 'hexposed']);
 assert.equal(brandById('nope').id, 'semantiq');
 assert.equal(normalizeBrandId('swearjar'), 'swearjar');
 assert.equal(normalizeBrandId('junk'), 'semantiq');
@@ -124,4 +124,17 @@ assert.equal(inferFree('nvidia', { id: 'meta/llama-3.3-70b-instruct' }), true);
 assert.equal(inferFree('venice', { id: 'venice-uncensored-1-2' }), false);
 assert.equal(inferFree('groq', { id: 'llama-3.3-70b-versatile' }), false);
 assert.equal(inferFree('openrouter', { id: 'google/gemma-4-31b-it:free' }), true);
+
+// Hexposed (mystic): teaches from the Grimoire, sells readings, never predicts or promises outcomes
+{
+  const { BRAND_DEFAULTS, brandById } = await import('../lib/brands.js');
+  assert.equal(brandById('hexposed').kind, 'mystic');
+  assert.equal(BRAND_DEFAULTS.hexposed.siteUrl, 'https://www.hexposed.com');
+  const hx = buildPostPrompts(acct, config, [], { brandId: 'hexposed', kind: 'mystic', profile: 'A mystery school.', offers: 'Celtic Cross Reading — 60 min' });
+  assert.ok(hx.system.includes('Grimoire') && hx.system.includes('book a live reading'));
+  assert.ok(hx.system.includes('never present a prediction'), 'mystic platform rules ride along');
+  assert.ok(!hx.system.includes('free site check'), 'no website pitch');
+  assert.ok(hx.user.includes('card of the day'));
+  assert.ok(businessBlock({ kind: 'mystic', profile: 'x', offers: 'y' }).includes('READINGS, LETTERS AND LINKS'));
+}
 console.log('autopost fallback checks passed');
