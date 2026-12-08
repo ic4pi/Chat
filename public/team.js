@@ -238,7 +238,10 @@ function connectionsSection() {
         const body = await res.json().catch(() => ({}));
         const r = (body.autopost || [])[0];
         if (!res.ok || !r) throw new Error(body.error || `HTTP ${res.status}`);
-        if (r.ok) out.textContent = `Posted: ${String(r.text || '').slice(0, 160)}`; else e.textContent = `Not posted: ${r.error}`;
+        if (r.ok) {
+          out.textContent = `Posted${r.imageUrl ? ' with an image' : ''}: ${String(r.text || '').slice(0, 160)}`;
+          if (r.imageSkipped) e.textContent = `No image on this post: ${r.imageSkipped}`;
+        } else e.textContent = `Not posted: ${r.error}`;
       } catch (x) { e.textContent = x.message || String(x); }
       now.disabled = false; now.textContent = 'Post once now';
     });
@@ -265,6 +268,7 @@ function connectionsSection() {
         el('span', { class: `pill ${a.connected ? 'sent' : 'new'}`, text: a.connected ? 'connected' : 'missing token' })),
       el('div', { class: 'lead-meta', text: a.autopostEvery === 'off' ? 'Autopost is OFF — nothing posts on its own.' : `Autopost: ${a.autopostEvery}${a.autopostEvery === 'daily' ? `, ${a.autopostPerDay}/day` : ''}. Last post: ${a.lastPostAt ? when(a.lastPostAt) : 'never'}.` }),
       a.lastError ? el('div', { class: 'err', text: `Last error: ${a.lastError}` }) : null,
+      a.lastImageNote ? el('div', { class: 'err', text: a.lastImageNote }) : null,
       el('div', { class: 'row' }, toggle),
       el('p', { class: 'admin-hint', text: isOn ? 'ON: posts go out by themselves on the schedule below. Nothing waits for your approval. “Pause everything automatic” above stops all of it.' : 'OFF: nothing posts on its own for this account.' }),
       el('div', { class: 'row' }, brandSel, every, per, saveB, now), out, e, reconnect);
