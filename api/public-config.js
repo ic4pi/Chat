@@ -21,6 +21,7 @@ export default async function handler(req, res) {
       description: p.description || '',
       builtin: !!p.builtin,
     }));
+    console.log(`public-config owner=${!!ctx.isOwner} stored=${config._source} personas=${personas.length} storyteller=${personas.some((p) => /storyteller/i.test(p.name))} saved=${(config.personas || []).length}`);
     // Label + platform only — tokens/secrets never reach the browser.
     const isConfigured = (a) => (a.platform === 'twitter'
       ? a.consumerKey && a.consumerSecret && a.accessToken && a.accessTokenSecret
