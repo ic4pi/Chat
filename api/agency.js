@@ -193,7 +193,7 @@ export default async function handler(req, res) {
       return res.status(200).json(await saveProfile(body.profile, body.offers, brand, writer, siteUrl));
     }
     if (op === 'discuss' && req.method === 'POST') {
-      if (brand !== DEFAULT_BRAND) return res.status(400).json({ error: 'The team discussion is only built for Semantiq so far.' });
+      if (brand !== DEFAULT_BRAND) return res.status(400).json({ error: 'The team discussion is only built for Clicktator so far.' });
       return res.status(200).json(await runTeamDiscussion(req));
     }
     if (op === 'control' && req.method === 'PUT') {

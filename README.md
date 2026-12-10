@@ -116,11 +116,11 @@ history; the server holds every prompt and key.
 
 The agency's control room and its money loop:
 
-- **Leads** — the Semantiq site form posts to `/api/agency?op=lead` (honeypot, 5/hour per sender, duplicate-proof).
+- **Leads** — the Clicktator site form posts to `/api/agency?op=lead` (honeypot, 5/hour per sender, duplicate-proof).
   Each new lead gets a reply drafted by the closer (Marcus) on the hourly cron, using only the offers and prices you
   wrote. **Nothing is sent to a prospect until you tap Approve & send**; a send can never go out twice.
   Mark leads Won/Lost with a deal value to see what the agency has earned.
-- **Free site checker** — on the Semantiq site: a visitor enters their URL and gets an instant 0–100 score and top fixes
+- **Free site checker** — on the Clicktator site: a visitor enters their URL and gets an instant 0–100 score and top fixes
   (HTTPS, title, description, headings, mobile, speed, indexability, alt text, content, sitemap, structured data…).
   The full list unlocks with an email, which becomes a lead with the findings attached, so the reply cites real problems.
   The fetcher is locked down (public addresses only, checked at connect time, redirects re-validated, size and time capped)

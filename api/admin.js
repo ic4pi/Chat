@@ -224,7 +224,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
       The autoposter and the team read this. Once it's saved the team discusses it on their own every week
       (or press the button) and keeps their conclusions below as the content strategy.
     </p>
-    <textarea id="businessProfileInput" rows="12" placeholder="Semantiq is an AI agency: a team of AI personas that hold group discussions…"></textarea>
+    <textarea id="businessProfileInput" rows="12" placeholder="Clicktator is an AI agency: a team of AI personas that hold group discussions…"></textarea>
     <div class="admin-actions">
       <button id="saveProfileBtn" class="text-btn primary">Save profile</button>
       <button id="discussNowBtn" class="text-btn">Have the team discuss it now</button>
