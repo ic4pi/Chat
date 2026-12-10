@@ -3162,13 +3162,12 @@ function personaIntroPrompt(mode) {
     mode === 'switch'
       ? '[INTRODUCE YOURSELF] The user just switched to you in the middle of this conversation.'
       : '[INTRODUCE YOURSELF] The user just opened a new chat with you.',
-    'Write your opening message, in your own voice, in 3 to 5 short sentences. Make clear what kind of',
-    'orchestrator you are: you talk the idea through with them here, and when it is ready you turn it into a',
-    'precise brief for the builder and move the chat into the Code Space, where the code gets written and tested.',
+    'Write your opening message, in your own voice, in 3 to 5 short sentences.',
     'Say what you are best at and the style you bring. Be specific to who you are, not generic.',
+    'Do not mention code, builders, briefs or any workspace unless that is genuinely what you do.',
     mode === 'switch' ? 'Say briefly that you are picking up from here.' : '',
-    'End with one line inviting them to tell you what they want to make.',
-    'Do not write code. Do not write a brief. Do not ask clarifying questions.',
+    'End with one line inviting them to tell you what they want to do.',
+    'Do not write code. Do not ask clarifying questions.',
   ].filter(Boolean).join('\n');
 }
 
@@ -6514,8 +6513,8 @@ const TEAM_HANDOFF_KEY = 'chat_to_team_v1';
 
 /** The user telling the persona they are ready for the build: "I'm ready", "build it", "take it to the Code Space". */
 const READY_TO_BUILD_RE = new RegExp([
-  // "I'm ready", "ready to build", "ready for the code space" — anywhere in a short message
-  "\\b(i['’]?m|i am|we['’]?re|we are|im)\\s+ready\\b",
+  // "ready to build", "ready for the code space" — anywhere in a short message. A bare "I'm ready" does NOT count:
+  // in a story or a chat that is not about building it just means ready.
   "\\bready\\s+(to|for)\\s+(build|the\\s+(code|work)\\s?space|(code|work)\\s?space)\\b",
   // bare commands only: the message must END with them ("build it", "let's build", "go build it")
   "\\b(let['’]?s|lets|go|time to|please|ok(ay)?|now)[,\\s]+(build|start building)(\\s+(it|this|that))?(\\s+now)?\\s*[.!]*\\s*$",
