@@ -25,7 +25,7 @@ const acct = { id: 'x', label: 'Test', platform: 'facebook' };
 const agency = buildPostPrompts(acct, config, [], {});
 assert.ok(agency.system.includes(SALES_GOAL));
 assert.ok(agency.user.includes('invitation to the free site check'));
-assert.ok(agency.user.includes("Sell Semantiq's services"));
+assert.ok(agency.user.includes("Sell Clicktator's services"));
 
 // comedy brand: fill seats, never a website pitch, comedy formats and brief
 const comedy = buildPostPrompts(acct, config, [], { brandId: 'capicapi', kind: 'comedy', profile: 'A comedian.' });
