@@ -34,7 +34,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
 <header class="admin-topbar">
   <h1>Admin</h1>
   <div class="admin-topbar-actions">
-    <a class="text-btn" href="/" target="_blank" rel="noopener">Open chat →</a>
+    <a class="text-btn" href="/">Open chat →</a>
     <button id="signOutBtn" class="text-btn danger" title="Ends this browser's basic-auth session">Sign out</button>
   </div>
 </header>
