@@ -369,8 +369,10 @@ export default async function handler(req, res) {
   if (HUB_ENABLED) {
     try {
       const primary = await primaryOwnerId();
-      if (primary && (await peekOwner(req)) !== primary) await adoptOwner(res, primary);
-    } catch { /* admin still opens */ }
+      const mine = await peekOwner(req);
+      console.log(`admin owner check: primary=${primary ? 'found' : 'none'} device=${mine ? (mine === primary ? 'already-owner' : 'other') : 'none'}`);
+      if (primary && mine !== primary) await adoptOwner(res, primary);
+    } catch (e) { console.error('admin owner adopt failed:', e?.message || e); /* admin still opens */ }
   }
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
