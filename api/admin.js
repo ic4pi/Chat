@@ -89,6 +89,19 @@ const ADMIN_HTML = `<!DOCTYPE html>
   </section>
 
   <section class="admin-section">
+    <h2>Shared Meta token</h2>
+    <p class="admin-hint">
+      Paste your long-lived Meta token once. Every Facebook / Instagram account below that has no Page access
+      token of its own uses this one, so new clients only need a Page ID. Stored server-side only.
+    </p>
+    <label class="field">
+      <span>Long-lived Meta token</span>
+      <input id="metaSharedTokenInput" type="password" placeholder="Paste the long-lived token" autocomplete="off" />
+    </label>
+    <button id="saveMetaTokenBtn" class="text-btn primary">Save shared token</button>
+  </section>
+
+  <section class="admin-section">
     <h2>Social accounts</h2>
     <p class="admin-hint">
       Facebook Pages / Instagram Business accounts marketing personas can

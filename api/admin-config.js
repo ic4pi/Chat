@@ -35,6 +35,7 @@ export default async function handler(req, res) {
         masterPrompt: config.masterPrompt,
         personas: config.personas,
         socialAccounts: config.socialAccounts,
+        metaSharedToken: config.metaSharedToken,
       });
     }
 
@@ -43,13 +44,15 @@ export default async function handler(req, res) {
       const masterPrompt = typeof body.masterPrompt === 'string' ? body.masterPrompt : '';
       const personas = Array.isArray(body.personas) ? body.personas : [];
       const socialAccounts = Array.isArray(body.socialAccounts) ? body.socialAccounts : [];
-      await saveConfig({ masterPrompt, personas, socialAccounts });
+      const metaSharedToken = typeof body.metaSharedToken === 'string' ? body.metaSharedToken : undefined;
+      await saveConfig({ masterPrompt, personas, socialAccounts, metaSharedToken });
       const updated = await loadConfig();
       return res.status(200).json({
         ok: true,
         masterPrompt: updated.masterPrompt,
         personas: updated.personas,
         socialAccounts: updated.socialAccounts,
+        metaSharedToken: updated.metaSharedToken,
       });
     }
 

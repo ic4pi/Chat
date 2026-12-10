@@ -58,9 +58,11 @@ const els = {
   notesAt: $('notesAt'),
   saveAccountBtn: $('saveAccountBtn'),
   deleteAccountBtn: $('deleteAccountBtn'),
+  metaSharedTokenInput: $('metaSharedTokenInput'),
+  saveMetaTokenBtn: $('saveMetaTokenBtn'),
 };
 
-let data = { masterPrompt: '', personas: [], socialAccounts: [] };
+let data = { masterPrompt: '', personas: [], socialAccounts: [], metaSharedToken: '' };
 let selectedPersonaId = null;
 let selectedAccountId = null;
 
@@ -147,8 +149,10 @@ async function refresh() {
       masterPrompt: fresh.masterPrompt || '',
       personas: fresh.personas || [],
       socialAccounts: fresh.socialAccounts || [],
+      metaSharedToken: fresh.metaSharedToken || '',
     };
     els.masterPromptInput.value = data.masterPrompt;
+    if (els.metaSharedTokenInput) els.metaSharedTokenInput.value = data.metaSharedToken;
     if (!data.personas.some((p) => p.id === selectedPersonaId)) {
       selectedPersonaId = data.personas[0]?.id || null;
     }
@@ -215,11 +219,13 @@ async function commit() {
       // Save every persona, including NEXUS / Plain overrides.
       personas: data.personas,
       socialAccounts: data.socialAccounts,
+      metaSharedToken: data.metaSharedToken,
     });
     data = {
       masterPrompt: updated.masterPrompt || '',
       personas: updated.personas || [],
       socialAccounts: updated.socialAccounts || [],
+      metaSharedToken: updated.metaSharedToken || '',
     };
     if (!data.personas.some((p) => p.id === selectedPersonaId)) {
       selectedPersonaId = data.personas[0]?.id || null;
@@ -302,6 +308,12 @@ function newAccount() {
   selectAccount(a.id);
   els.accountLabelInput.focus();
   els.accountLabelInput.select();
+}
+
+async function saveMetaToken() {
+  data.metaSharedToken = els.metaSharedTokenInput.value.trim();
+  await commit();
+  flashButton(els.saveMetaTokenBtn, 'Saved');
 }
 
 async function saveAccount() {
@@ -457,6 +469,7 @@ els.signOutBtn.addEventListener('click', signOut);
 els.refreshMediaBtn?.addEventListener('click', refreshMedia);
 els.newAccountBtn?.addEventListener('click', newAccount);
 els.saveAccountBtn?.addEventListener('click', saveAccount);
+els.saveMetaTokenBtn?.addEventListener('click', saveMetaToken);
 
 async function bizCall(method, extra = '', body) {
   const res = await fetch('/api/admin-standing-tasks?what=profile' + extra, {
