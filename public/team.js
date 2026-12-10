@@ -6,7 +6,7 @@ let data = null;
 let accounts = [];
 let allTasks = [];   // scheduled standing tasks + ad-hoc jobs (one list server-side)
 let personas = [];   // for optional per-person assignments
-// Which brand the profile/offers editor shows (Semantiq, Swear Jar, Capí Capí, Ic4pI). Remembered on this device.
+// Which brand the profile/offers editor shows (Clicktator, Swear Jar, Capí Capí, Ic4pI). Remembered on this device.
 let brand = 'semantiq';
 try { brand = localStorage.getItem('team_brand') || 'semantiq'; } catch { /* private mode */ }
 
@@ -163,7 +163,7 @@ function businessSection() {
     await api('discuss', { method: 'POST' });
   })) : null;
   return el('section', { class: 'admin-section' },
-    el('h2', { text: `The business — ${b.brandName || 'Semantiq'}` }),
+    el('h2', { text: `The business — ${b.brandName || 'Clicktator'}` }),
     el('div', { class: 'field' }, el('label', { text: 'Brand (each has its own profile, offers, accounts and voice)' }), switcher),
     brand === 'semantiq'
       ? el('p', { class: 'admin-hint', text: 'Every team persona (Vera, Dez, Nia, Priya, Marcus, Cole…) reads this in every chat, the autoposter reads it for every post, the comment replies read it, and Marcus quotes only the offers and prices below. Edit it and save.' })
