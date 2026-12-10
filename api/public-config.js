@@ -4,7 +4,8 @@
 // reach the browser.
 
 import { loadConfig } from '../lib/config.js';
-import { requestContext, visiblePersonas } from '../lib/access.js';
+import { requestContext, visiblePersonas, primaryOwnerId } from '../lib/access.js';
+import { peekOwner } from '../lib/hub.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -22,6 +23,10 @@ export default async function handler(req, res) {
       builtin: !!p.builtin,
     }));
     console.log(`public-config owner=${!!ctx.isOwner} stored=${config._source} personas=${personas.length} storyteller=${personas.some((p) => /storyteller/i.test(p.name))} saved=${(config.personas || []).length}`);
+    try {
+      const mine = await peekOwner(req); const primary = await primaryOwnerId();
+      console.log(`public-config detail: cookie=${/chat_owner=/.test(req.headers?.cookie || '')} device=${mine ? (mine === primary ? 'primary' : 'other') : 'none'} secretHeader=${!!req.headers?.['x-paid-password']}`);
+    } catch (e) { console.log('public-config detail failed: ' + (e?.message || e)); }
     // Label + platform only — tokens/secrets never reach the browser.
     const isConfigured = (a) => (a.platform === 'twitter'
       ? a.consumerKey && a.consumerSecret && a.accessToken && a.accessTokenSecret
