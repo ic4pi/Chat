@@ -11,6 +11,8 @@
 // localStorage on the client, so this endpoint only gates the *editor UI*.
 
 import { isOwnerSession } from '../lib/accounts.js';
+import { primaryOwnerId } from '../lib/access.js';
+import { peekOwner, adoptOwner, HUB_ENABLED } from '../lib/hub.js';
 
 const ADMIN_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -360,6 +362,15 @@ export default async function handler(req, res) {
 
   if (!safeEqual(submittedUser, user) || !safeEqual(submittedPass, pass)) {
     return unauthorized(res);
+  }
+
+  // Passing the admin login proves this is the owner: make this browser the owner's device too, so the chat page
+  // shows every persona here without a separate sign-in. Best effort; the admin page opens either way.
+  if (HUB_ENABLED) {
+    try {
+      const primary = await primaryOwnerId();
+      if (primary && (await peekOwner(req)) !== primary) await adoptOwner(res, primary);
+    } catch { /* admin still opens */ }
   }
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
