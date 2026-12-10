@@ -339,7 +339,7 @@ function jobsSection() {
   const err = el('div', { class: 'err' });
   // Automated jobs stay listed too — the Auto dropdown on each card sets the schedule.
   const jobs = allTasks;
-  const brief = el('textarea', { rows: '3', placeholder: 'e.g. Plan this week’s posts for Swear Jar · Audit semantiq.com for SEO problems · Check our site’s security headers and tell me what to fix' });
+  const brief = el('textarea', { rows: '3', placeholder: 'e.g. Plan this week’s posts for Swear Jar · Audit obeythe.click for SEO problems · Check our site’s security headers and tell me what to fix' });
 
   // Optional: give specific people specific parts. Blank boxes = the team splits it up itself.
   const assignInputs = {};
