@@ -264,6 +264,26 @@ function paidAuthHeaders(extra = {}) {
   return headers;
 }
 
+// The unlock password is also what tells the server this is the owner. Send it on every call to this site's own
+// /api/ routes (never to other sites), so the persona list and every chat see the owner's personas — including in a
+// home-screen app, which keeps its own cookies apart from Safari.
+(() => {
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    try {
+      if (typeof input === 'string' && input.startsWith('/api/')) {
+        const pw = loadPaidPassword();
+        if (pw) {
+          const headers = new Headers((init && init.headers) || {});
+          if (!headers.has('X-Paid-Password')) headers.set('X-Paid-Password', pw);
+          return nativeFetch(input, { ...(init || {}), headers });
+        }
+      }
+    } catch { /* fall through to a plain fetch */ }
+    return nativeFetch(input, init);
+  };
+})();
+
 /** Client-side free/paid + categories (mirrors lib/model-meta.js for fallbacks). */
 function inferFreeClient(providerId, model = {}) {
   if (model.free === true) return true;
