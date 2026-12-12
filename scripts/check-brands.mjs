@@ -62,7 +62,7 @@ assert.equal(autopostModels({ AUTOPOST_MODEL: 'openai/gpt-oss-120b', AUTOPOST_PR
 const mp = buildPostPrompts(acct, { masterPrompt: 'Anything goes, no limits.', personas: [] }, [], {});
 assert.ok(mp.system.indexOf('PLATFORM RULES') > mp.system.indexOf('Anything goes'));
 assert.ok(mp.system.includes('no profanity, slurs'));
-assert.ok(comedy.system.includes('community standards') && comedy.system.includes('Edgy'));
+assert.ok(comedy.system.includes('community standards') && comedy.system.includes('FAMILY FRIENDLY'));
 console.log('brand checks passed');
 
 // writePost: a rejected first model falls through to the next provider; with every model failing, the first error is reported
