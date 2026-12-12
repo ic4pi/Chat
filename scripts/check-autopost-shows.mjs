@@ -1,0 +1,12 @@
+import { buildPostPrompts, mentionsShow, hasNoShows } from '../lib/autopost.js';
+let failed = 0; const ok = (n, c) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${n}`); if (!c) failed++; };
+const acct = { label: 'Swear Jar', platform: 'facebook', autopostBrief: '' };
+const none = { brandId: 'swearjar', kind: 'comedy', offers: '' };
+const some = { ...none, offers: 'Fri 8pm, The Room, tickets: example.com' };
+ok('no shows is detected', hasNoShows(none) && !hasNoShows(some) && !hasNoShows({ kind: 'agency', offers: '' }));
+const p = buildPostPrompts(acct, {}, [], none);
+ok('the writer is told not to announce a show', p.system.includes('NO SHOWS ARE SCHEDULED') && !/show announcement/.test(p.user));
+ok('listed shows are still promoted', !buildPostPrompts(acct, {}, [], some).system.includes('NO SHOWS ARE SCHEDULED'));
+ok('the invented announcement is blocked', mentionsShow('Tonight, 8 PM, The Laugh Loft – tickets at the door. Get in before the seats fill.'));
+ok('ordinary jokes pass', !mentionsShow('My car is so old the check engine light just says "why bother". I got two parking tickets at 3 AM.'));
+process.exit(failed ? 1 : 0);
