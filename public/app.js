@@ -5131,6 +5131,8 @@ async function renderAll() {
 // ---------------------------------------------------------------------------
 
 els.inputForm.addEventListener('submit', (e) => {
+  // Phones only play audio unlocked by a tap, and Send is that tap when auto-speak is on.
+  if (speakReplies && !activeAudio) void unlockTts();
   e.preventDefault();
   const text = els.input.value.trim();
   if (chatBusy) {
