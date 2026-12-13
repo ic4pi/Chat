@@ -1410,7 +1410,7 @@ function renderMessageInto(container, m, idx) {
       const speak = document.createElement('button');
       speak.type = 'button';
       speak.className = 'text-btn msg-speak';
-      speak.textContent = 'Read aloud';
+      speak.textContent = '🔊 Read';
       speak.title = 'Speak this entire reply (available even when auto-speak is off)';
       speak.addEventListener('click', (e) => {
         e.preventDefault();
@@ -1468,6 +1468,8 @@ function renderMessageInto(container, m, idx) {
     content.textContent = m.content || '';
   }
   div.appendChild(content);
+  // Reply actions (Read, Copy, …) sit under the reply, where you finish reading.
+  div.querySelectorAll(':scope > button.msg-speak').forEach((b) => div.appendChild(b));
   container.appendChild(div);
   return div;
 }
@@ -5928,6 +5930,23 @@ try { speakReplies = localStorage.getItem(SPEAK_PREF_KEY) === '1'; } catch { /* 
 
 let ttsUnlocked = false;
 let activeAudio = null;
+/** One reused <audio>: phones only allow playback on an element unlocked by a tap. */
+let ttsPlayer = null;
+let settleActivePlay = null;
+function getTtsPlayer() { return ttsPlayer || (ttsPlayer = new Audio()); }
+
+/** Stop current playback. Settles its promise as a normal stop, not a playback failure. */
+function stopPlayer() {
+  const settle = settleActivePlay;
+  settleActivePlay = null;
+  activeAudio = null;
+  if (ttsPlayer) {
+    ttsPlayer.onended = null;
+    ttsPlayer.onerror = null;
+    try { ttsPlayer.pause(); } catch { /* ignore */ }
+  }
+  if (settle) settle();
+}
 let speakQueue = Promise.resolve();
 let speakGeneration = 0;
 /** Count of speakReply() chunk-loops currently mid-flight — lets other code
@@ -5985,13 +6004,7 @@ function chunkSpeech(text, max = 700, firstMax = 220) {
 
 function stopNeuralSpeech() {
   speakGeneration += 1;
-  try {
-    if (activeAudio) {
-      activeAudio.pause();
-      activeAudio.src = '';
-      activeAudio = null;
-    }
-  } catch { /* ignore */ }
+  stopPlayer();
   try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
 }
 
@@ -6024,35 +6037,26 @@ async function fetchNeuralAudio(text, voice, timeoutMs = 9000, engine) {
 
 function playBlob(blob, { interrupt = true } = {}) {
   return new Promise((resolve, reject) => {
+    stopPlayer();
     if (interrupt) {
-      try {
-        if (activeAudio) {
-          activeAudio.pause();
-          activeAudio.src = '';
-          activeAudio = null;
-        }
-      } catch { /* ignore */ }
       try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
     }
     const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
+    const audio = getTtsPlayer();
+    const finish = (err) => {
+      URL.revokeObjectURL(url);
+      if (settleActivePlay === finish) { settleActivePlay = null; activeAudio = null; }
+      if (err) reject(err); else resolve();
+    };
+    settleActivePlay = finish;
     activeAudio = audio;
-    audio.onended = () => {
-      URL.revokeObjectURL(url);
-      if (activeAudio === audio) activeAudio = null;
-      resolve();
-    };
-    audio.onerror = () => {
-      URL.revokeObjectURL(url);
-      if (activeAudio === audio) activeAudio = null;
-      reject(new Error('Audio playback failed'));
-    };
+    audio.onended = () => finish();
+    audio.onerror = () => finish(new Error('Audio playback failed'));
+    audio.volume = 1;
+    audio.src = url;
     const p = audio.play();
     if (p && typeof p.catch === 'function') {
-      p.catch((err) => {
-        URL.revokeObjectURL(url);
-        reject(err);
-      });
+      p.catch((err) => { if (settleActivePlay === finish) finish(err); });
     }
   });
 }
@@ -6125,13 +6129,7 @@ async function speakReply(text, { force = false, personaId = null } = {}) {
 
   if (force) {
     // Cut any in-progress audio and start this reply immediately.
-    try {
-      if (activeAudio) {
-        activeAudio.pause();
-        activeAudio.src = '';
-        activeAudio = null;
-      }
-    } catch { /* ignore */ }
+    stopPlayer();
     try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
     speakGeneration += 1;
     speakQueue = Promise.resolve();
@@ -6180,10 +6178,12 @@ async function speakReply(text, { force = false, personaId = null } = {}) {
 async function unlockTts() {
   ttsUnlocked = true;
   try {
-    const audio = new Audio(SILENT_MP3_DATA_URI);
+    stopPlayer();
+    const audio = getTtsPlayer();
+    audio.src = SILENT_MP3_DATA_URI;
     audio.volume = 0.001;
     await audio.play().catch(() => {});
-    audio.pause();
+    if (audio.src === SILENT_MP3_DATA_URI) audio.pause();
     return true;
   } catch {
     try {
