@@ -215,7 +215,7 @@ export default async function handler(req, res) {
         connected: a.platform === 'email' ? !!(a.resendApiKey && a.fromEmail) : a.platform === 'twitter' ? !!(a.consumerKey && a.accessToken) : !!(a.pageId && a.pageToken),
         fromEmail: a.platform === 'email' ? a.fromEmail : undefined,
         autopostEvery: a.autopostEvery, autopostPerDay: a.autopostPerDay, brandId: a.brandId,
-        lastPostAt: state[a.id]?.lastAt || null, lastError: state[a.id]?.lastError || null, fails: state[a.id]?.fails || 0,
+        lastPostAt: state[a.id]?.lastAt || null, lastError: state[a.id]?.lastError || null, lastImageNote: state[a.id]?.lastImageNote || null, fails: state[a.id]?.fails || 0,
       }));
       // The Vercel-settings email account counts as connected when no email account is saved on the page.
       const envAcct = envEmailAccount();
