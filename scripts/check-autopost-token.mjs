@@ -19,8 +19,8 @@ calls.length = 0;
 await assert.rejects(publishWithTokenFallback({ id: 'x', platform: 'facebook', pageToken: 'A' }, {}, { metaSharedToken: 'NEW' }, async () => { calls.push(1); throw new Error('Rate limited'); }), /Rate limited/);
 assert.equal(calls.length, 1);
 
-// comedy brands get a character-driven style; others keep the default
-assert.match(brandImageStyle('capicapi'), /cartoon/i);
+// only Swear Jar gets the character-driven style; every other brand keeps the default
+assert.equal(brandImageStyle('capicapi'), '');
 assert.match(brandImageStyle('swearjar'), /cartoon/i);
 assert.equal(brandImageStyle('semantiq'), '');
 console.log('autopost token + image style checks passed');
