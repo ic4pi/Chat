@@ -171,6 +171,7 @@ app.post('/run', async (req: Request, res: Response): Promise<void> => {
       sandbox = await Sandbox.create({
         ...auth,
         runtime: 'node24',
+        persistent: false,
         timeout,
       });
 
@@ -422,7 +423,7 @@ app.post('/run-code', async (req: Request, res: Response): Promise<void> => {
       const auth = resolveSandboxAuth();
       sseEvent(res, 'status', 'Creating sandbox…');
 
-      sandbox = await Sandbox.create({ ...auth, runtime: 'node24', timeout });
+      sandbox = await Sandbox.create({ ...auth, runtime: 'node24', timeout, persistent: false });
       sseEvent(res, 'status', `Sandbox ready: ${sandbox.name}`);
 
       const filename = `code${config.ext}`;
