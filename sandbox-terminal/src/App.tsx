@@ -288,10 +288,21 @@ export function App() {
   // (switched away from, not closed) — instead of only extending on actual
   // activity. Browsers throttle background-tab timers but still run them at
   // least every minute or so, well inside this interval's margin.
+  // Stop keeping the VM alive (it is billed while on) after 15 idle minutes.
+  const lastInputRef = useRef(Date.now());
+  useEffect(() => {
+    const touch = () => { lastInputRef.current = Date.now(); };
+    const events = ['pointerdown', 'keydown', 'touchstart', 'wheel'];
+    events.forEach(e => window.addEventListener(e, touch, { capture: true, passive: true }));
+    return () => events.forEach(e => window.removeEventListener(e, touch, { capture: true }));
+  }, []);
+  const isIdle = () => Date.now() - lastInputRef.current > 15 * 60 * 1000;
+
   useEffect(() => {
     if (!repo.sandboxId) return;
     const sid = repo.sandboxId;
     const ping = () => {
+      if (isIdle()) return;
       fetch(`${API_URL}/keepalive`, { headers: { 'X-Sandbox-Session': sid } }).catch(() => {
         // Best-effort — a missed ping just means one less timeout extension.
       });
@@ -1391,7 +1402,7 @@ export function App() {
   // And a periodic safety net while a project is open.
   useEffect(() => {
     if (!wipBackupOn || !repo.sandboxId) return;
-    const id = setInterval(() => { void runWipBackup(); }, 5 * 60 * 1000);
+    const id = setInterval(() => { if (!isIdle()) void runWipBackup(); }, 5 * 60 * 1000);
     return () => clearInterval(id);
   }, [wipBackupOn, repo.sandboxId, runWipBackup]);
 
