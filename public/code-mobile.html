@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jive — Code Space</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;height:100dvh;background:#0a0a0a;color:#e8e8e8;font:16px system-ui,sans-serif}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,select,textarea{font:inherit;color:inherit;background:#18151d;border:1px solid #2c2833;border-radius:8px;padding:8px 10px}
+header,nav,footer{display:flex;gap:6px;padding:8px}
+header select{flex:1;min-width:0}
+nav button{flex:1}
+nav button.on{border-color:#ff2e63;color:#ff2e63}
+main{flex:1;min-height:0;position:relative}
+.pane{position:absolute;inset:0;overflow:auto;padding:8px;display:none}
+.pane.on{display:block}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px;padding:10px;border-radius:8px;background:#141218}
+.msg.user{background:#241a22}
+textarea{flex:1;min-width:0;resize:none}
+pre{white-space:pre;overflow:auto;background:#141218;padding:10px;font-size:13px}
+iframe{width:100%;height:100%;border:0;background:#fff}
+#preview{padding:0}
+</style>
+</head>
+<body>
+<header>
+  <button id="back">← Chat</button>
+  <select id="provider"><option value="openrouter">OpenRouter</option><option value="venice">Venice</option></select>
+  <select id="model"></select>
+  <button id="new">New</button>
+</header>
+<nav>
+  <button data-tab="chat" class="on">Chat</button>
+  <button data-tab="files">Files</button>
+  <button data-tab="preview">Preview</button>
+</nav>
+<main>
+  <div class="pane on" id="chat"></div>
+  <div class="pane" id="files"></div>
+  <div class="pane" id="preview"><iframe id="frame" sandbox="allow-scripts allow-forms allow-modals allow-popups"></iframe></div>
+</main>
+<footer>
+  <textarea id="input" rows="2" placeholder="What should I build?"></textarea>
+  <button id="send">Send</button>
+</footer>
+<script type="module">
+// Phone Code Space: files live on this phone and run in this browser. No sandbox calls.
+const $ = (id) => document.getElementById(id);
+const SAVE = 'mobile_code_space_v1';
+const read = (store, key) => { try { return JSON.parse(store.getItem(key)); } catch { return null; } };
+let state = read(localStorage, SAVE) || { files: {}, messages: [] };
+let busy = null;
+const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(state)); } catch { alert('Phone storage is full. Download your files.'); } };
+
+const SYSTEM = `You are the coder in a phone Code Space. Code runs only in the user's browser.
+There is no server, terminal, Python, Node, Go or Rust. Build with HTML, CSS, JavaScript, TypeScript or React. npm packages that work in a browser are allowed as normal imports.
+The entry point is index.html. It loads scripts with <script type="module" src="./main.tsx"><\/script> (or .js/.ts/.jsx) and styles with <link rel="stylesheet" href="./style.css">.
+Write every changed file in full, in exactly this form:
+File: path/name.ext
+\`\`\`lang
+full contents
+\`\`\``;
+
+function parseFiles(text) {
+  const out = {};
+  const re = /^[*_]*File:\s*(.+?)[*_]*\s*\r?\n(?:\r?\n)?```[\w+.-]*\r?\n([\s\S]*?)^```/gm;
+  for (const m of text.matchAll(re)) out[m[1].trim().replace(/^\.?\//, '').replace(/`/g, '')] = m[2];
+  return out;
+}
+
+function bubble(role, text) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  div.textContent = text;
+  $('chat').append(div);
+  $('chat').scrollTop = $('chat').scrollHeight;
+  return div;
+}
+
+function showFiles() {
+  const box = $('files');
+  box.textContent = '';
+  const names = Object.keys(state.files).sort();
+  if (!names.length) { box.textContent = 'No files yet.'; return; }
+  const dl = document.createElement('button');
+  dl.textContent = 'Download all (.zip)';
+  dl.onclick = download;
+  box.append(dl);
+  for (const name of names) {
+    const d = document.createElement('details');
+    const s = document.createElement('summary');
+    const p = document.createElement('pre');
+    s.textContent = name; p.textContent = state.files[name];
+    d.append(s, p); box.append(d);
+  }
+}
+
+async function download() {
+  const { zipSync, strToU8 } = await import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js');
+  const zip = zipSync(Object.fromEntries(Object.entries(state.files).map(([k, v]) => [k, strToU8(v)])));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }));
+  a.download = 'project.zip';
+  a.click();
+}
+
+let esbuild;
+async function loadEsbuild() {
+  if (!esbuild) esbuild = (async () => {
+    const m = await import('https://cdn.jsdelivr.net/npm/esbuild-wasm@0.25.10/esm/browser.min.js');
+    await m.initialize({ wasmURL: 'https://cdn.jsdelivr.net/npm/esbuild-wasm@0.25.10/esbuild.wasm' });
+    return m;
+  })().catch((e) => { esbuild = null; throw e; });
+  return esbuild;
+}
+
+const join = (from, to) => new URL(to, 'file:///' + from).pathname.slice(1);
+const find = (p) => ['', '.tsx', '.ts', '.jsx', '.js', '/index.tsx', '/index.ts', '/index.js'].map((x) => p + x).find((c) => c in state.files);
+
+async function bundle(entry) {
+  const m = await loadEsbuild();
+  const css = [];
+  const result = await m.build({
+    entryPoints: [entry], bundle: true, write: false, format: 'esm', jsx: 'automatic',
+    define: { 'process.env.NODE_ENV': '"development"' },
+    plugins: [{ name: 'phone', setup(b) {
+      b.onResolve({ filter: /.*/ }, (a) => {
+        if (a.kind === 'entry-point') return { path: a.path, namespace: 'f' };
+        if (/^https?:/.test(a.path)) return { path: a.path, external: true };
+        if (!/^[./]/.test(a.path)) return { path: 'https://esm.sh/' + a.path, external: true };
+        const hit = find(join(a.importer, a.path));
+        return hit ? { path: hit, namespace: 'f' } : { errors: [{ text: 'Missing file: ' + a.path }] };
+      });
+      b.onLoad({ filter: /.*/, namespace: 'f' }, (a) => {
+        const ext = a.path.split('.').pop();
+        if (ext === 'css') { css.push(state.files[a.path]); return { contents: '', loader: 'js' }; }
+        return { contents: state.files[a.path], loader: { ts: 'ts', tsx: 'tsx', jsx: 'jsx', json: 'json' }[ext] || 'js' };
+      });
+    } }],
+  });
+  return { js: result.outputFiles[0].text, css: css.join('\n') };
+}
+
+async function preview() {
+  const frame = $('frame');
+  const show = (text) => { const p = document.createElement('pre'); p.textContent = text; frame.srcdoc = p.outerHTML; };
+  const html = state.files['index.html'];
+  if (!html) return show('No index.html yet.');
+  try {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    for (const link of doc.querySelectorAll('link[rel="stylesheet"][href]')) {
+      const hit = join('index.html', link.getAttribute('href'));
+      if (hit in state.files) { const s = doc.createElement('style'); s.textContent = state.files[hit]; link.replaceWith(s); }
+    }
+    for (const script of doc.querySelectorAll('script[src]')) {
+      const src = script.getAttribute('src');
+      if (/^(https?:)?\/\//.test(src)) continue;
+      const hit = find(join('index.html', src));
+      if (!hit) continue;
+      const out = await bundle(hit);
+      const s = doc.createElement('script');
+      s.type = 'module';
+      s.textContent = out.js.replace(/<\/script/gi, '<\\/script');
+      if (out.css) { const c = doc.createElement('style'); c.textContent = out.css; doc.head.append(c); }
+      script.remove();
+      doc.body.append(s);
+    }
+    // The preview is walled off from the app, so give it its own throwaway storage.
+    const shim = doc.createElement('script');
+    shim.textContent = `for(const n of['localStorage','sessionStorage']){const m=new Map();Object.defineProperty(window,n,{value:{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}}})}
+addEventListener('error',e=>{const p=document.createElement('pre');p.style.color='red';p.textContent=e.message;document.body.append(p)})`;
+    doc.head.prepend(shim);
+    frame.srcdoc = '<!doctype html>' + doc.documentElement.outerHTML;
+  } catch (e) { show(String(e.message || e)); }
+}
+
+function tab(name) {
+  for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.tab === name);
+  for (const p of document.querySelectorAll('.pane')) p.classList.toggle('on', p.id === name);
+  if (name === 'files') showFiles();
+  if (name === 'preview') preview();
+}
+
+async function loadModels(want) {
+  const p = $('provider').value;
+  const key = read(localStorage, 'uncensored_provider_keys_v1')?.[p];
+  const sel = $('model');
+  sel.textContent = '';
+  try {
+    const [cat, defs] = await Promise.all([
+      fetch('/api/models?provider=' + p, { headers: key ? { 'X-Provider-Key': key } : {} }).then((r) => r.json()),
+      fetch('/api/models?op=defaults').then((r) => r.json()),
+    ]);
+    for (const m of cat.models || []) sel.add(new Option(m.name || m.id, m.id));
+    const pick = want || defs.defaults?.[p]?.coder;
+    if (pick) { if (![...sel.options].some((o) => o.value === pick)) sel.add(new Option(pick, pick)); sel.value = pick; }
+  } catch { bubble('assistant', 'Could not load the model list.'); }
+}
+
+async function send(text) {
+  if (busy) { busy.abort(); return; }
+  text = text.trim();
+  if (!text) return;
+  const provider = $('provider').value;
+  $('input').value = '';
+  state.messages.push({ role: 'user', content: text });
+  bubble('user', text); save();
+  const out = bubble('assistant', 'Working…');
+  busy = new AbortController();
+  $('send').textContent = 'Stop';
+  let reply = '';
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    const key = read(localStorage, 'uncensored_provider_keys_v1')?.[provider];
+    let paid = '';
+    try { paid = localStorage.getItem('uncensored_paid_password_v1') || ''; } catch { /* none */ }
+    if (key) headers['X-Provider-Key'] = key;
+    if (paid) headers['X-Paid-Password'] = paid;
+    const files = Object.entries(state.files).map(([n, c]) => `File: ${n}\n\`\`\`\n${c}\n\`\`\``).join('\n\n');
+    const res = await fetch('/api/agent-chat', {
+      method: 'POST', headers, signal: busy.signal,
+      body: JSON.stringify({ provider, model: $('model').value, stream: true,
+        systemPrompt: SYSTEM + (files ? '\n\nCurrent project:\n' + files : ''), messages: state.messages.slice(-12) }),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'HTTP ' + res.status);
+    const reader = res.body.getReader();
+    const decode = new TextDecoder();
+    let buf = '', done = null;
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buf += decode.decode(chunk.value, { stream: true });
+      const lines = buf.split('\n'); buf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const ev = JSON.parse(line.slice(5));
+        if (ev.type === 'token') { reply += ev.text; out.textContent = reply; $('chat').scrollTop = $('chat').scrollHeight; }
+        if (ev.type === 'error') throw new Error(ev.error);
+        if (ev.type === 'done') done = ev;
+      }
+    }
+    if (done?.reply) reply = done.reply;
+    out.textContent = reply || '(empty reply)';
+    const written = parseFiles(reply);
+    Object.assign(state.files, written);
+    state.messages.push({ role: 'assistant', content: reply });
+    const names = Object.keys(written);
+    if (names.length) bubble('assistant', 'Saved: ' + names.join(', ') + (done?.incomplete ? '\nThe reply was cut off. Say "continue".' : ''));
+    else if (done?.incomplete) bubble('assistant', 'The reply was cut off before a file finished. Ask for smaller files.');
+    save();
+  } catch (e) {
+    out.textContent = e.name === 'AbortError' ? 'Stopped.' : 'Error: ' + e.message;
+  } finally {
+    busy = null;
+    $('send').textContent = 'Send';
+  }
+}
+
+$('send').onclick = () => send($('input').value);
+$('back').onclick = () => { location.href = '/'; };
+$('new').onclick = () => { if (confirm('Start over? This deletes the project on this phone.')) { state = { files: {}, messages: [] }; save(); location.reload(); } };
+$('provider').onchange = () => loadModels();
+for (const b of document.querySelectorAll('nav button')) b.onclick = () => tab(b.dataset.tab);
+
+for (const m of state.messages) bubble(m.role, m.content);
+const handoff = read(sessionStorage, 'chat_to_workspace_v1');
+if (['openrouter', 'venice'].includes(handoff?.provider)) $('provider').value = handoff.provider;
+await loadModels(handoff?.provider === $('provider').value ? handoff.model : '');
+if (handoff) {
+  sessionStorage.removeItem('chat_to_workspace_v1');
+  const talk = (handoff.messages || []).slice(-10).map((m) => `${m.role}: ${m.content}`).join('\n\n');
+  if (talk) {
+    const ask = 'Here is the chat I came from. Build what we discussed.\n\n' + talk.slice(-8000);
+    if (handoff.autoBrief) send(ask); else $('input').value = ask;
+  }
+}
+</script>
+</body>
+</html>

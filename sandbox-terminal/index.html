@@ -2,6 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Phones get the browser-only Code Space, so they never start a paid sandbox.
+      if (/Mobi|iPhone|iPod/i.test(navigator.userAgent)) location.replace('/code-mobile.html');
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Jive — Code Space</title>
     <meta name="theme-color" content="#000000" />

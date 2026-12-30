@@ -49,5 +49,9 @@ export default async function handler(req, res) {
       error: `Unknown sandbox op "${op || '(empty)'}". Expected run|run-code|init-repo|init-blank|files|file|write-files|search|detect-test-command|git-push|preview-start|keepalive|deps-check`,
     });
   }
+  // Phones use the browser-only Code Space (public/code-mobile.html): no paid sandbox for them.
+  if (req.method !== 'OPTIONS' && /Mobi|iPhone|iPod/i.test(req.headers?.['user-agent'] || '')) {
+    return res.status(403).json({ error: 'Sandboxes are off on phones. Use the phone Code Space.' });
+  }
   return fn(req, res);
 }
